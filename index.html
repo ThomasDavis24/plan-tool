@@ -55,10 +55,12 @@ header button:hover{background:rgba(255,255,255,.1)}
 <style>
 main{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);height:calc(100dvh - var(--hh,70px));min-height:600px}
 #panel{overflow:auto;border-right:1px solid var(--line);display:flex;flex-direction:column}
-.steps{display:flex;gap:6px;padding:12px 16px;border-bottom:1px solid var(--line);overflow-x:auto}
-.steps button{flex:none;min-width:44px;font-weight:700;border-radius:999px;padding:6px 12px;min-height:40px}
+.steps{position:sticky;top:0;z-index:3;background:var(--bg);padding:12px 16px 10px;border-bottom:1px solid var(--line);display:grid;gap:6px}
+.steps .row6{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.steps button{min-height:40px;padding:0;border-radius:999px;font-weight:700;font-size:15px}
 .steps button[aria-current=step]{background:var(--band);color:var(--bandink);border-color:var(--band)}
 .steps button.done{border-color:var(--pos);color:var(--pos)}
+.steps .cur{font-size:14px;color:var(--mut);text-align:center}
 .body{padding:20px 18px 8px;display:grid;gap:16px;align-content:start;flex:1}
 .body h2{font-size:30px}
 .lead{color:var(--mut);margin:0;font-size:17px}
@@ -352,7 +354,7 @@ const SF=[s0,s1,s2,s3,s4,s5];
 function prep(){ensure('target');ensure('outcome');if(S.step===1){ensure('before');ensure('after')}if(S.step===3)ensure('help')}
 function renderPanel(){const p=$('#panel'),same=renderPanel.k===S.step,sc=p.scrollTop;renderPanel.k=S.step;const g=graph();
  const done=[has((target()||{}).id),liveRole('before').length&&liveRole('after').length,liveRole('between').length||g.E.some(e=>NODE(e.f)&&NODE(e.f).role==='after'&&NODE(e.t)&&['target','before'].includes(NODE(e.t).role)),liveRole('help').length,liveRole('other').length,!!S.plan.step];
- p.innerHTML=`<nav class="steps">${STEPS.map((s,i)=>`<button data-act="go" data-v="${i}" title="${esc(s)}"${i===S.step?' aria-current="step"':''} class="${done[i]&&i!==S.step?'done':''}">${i===S.step?`${i+1} · ${esc(s)}`:i+1}</button>`).join('')}</nav>
+ p.innerHTML=`<nav class="steps" aria-label="Steps"><div class="row6">${STEPS.map((s,i)=>`<button data-act="go" data-v="${i}" title="${esc(s)}" aria-label="Step ${i+1}: ${esc(s)}"${i===S.step?' aria-current="step"':''} class="${done[i]&&i!==S.step?'done':''}">${i+1}</button>`).join('')}</div><div class="cur">Step ${S.step+1} of 6 · ${esc(STEPS[S.step])}</div></nav>
  <div class="body">${SF[S.step]()}</div>
  <div class="nav"><button data-act="go" data-v="${S.step-1}"${S.step?'':' style="visibility:hidden"'}>← Back</button>${S.step<5?`<button class="pri" data-act="go" data-v="${S.step+1}">Next →</button>`:''}</div>`;
  p.scrollTop=same?sc:0}
