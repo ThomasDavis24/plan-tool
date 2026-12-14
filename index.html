@@ -339,11 +339,13 @@ function arrange(){const g=graph(),N=g.N;if(!N.length)return;const P={},byId={};
  circle(flexSeq,rxS+(flexSeq.length>1?Math.max(190,flexSeq.length*46)*1.25:0)+330,Math.PI);
  /* everything else sits next to whatever it connects to most */
  const o=outcome();if(o&&g.ok[o.id]&&!P[o.id]){const top=Math.min(...Object.values(P).map(p=>p[1]))-170;P[o.id]=spot(0,top,o,0,-1)}
- /* everything else goes on an outer ring, beside what it connects to most */
- const left=N.filter(n=>!P[n.id]);if(left.length){const pts=Object.values(P),R=Math.max(330,...pts.map(p=>Math.hypot(p[0]/1.4,p[1])))+150;
-  const want=left.map(n=>{const nb=g.E.filter(e=>e.f===n.id||e.t===n.id).map(e=>e.f===n.id?e.t:e.f).filter(id=>P[id]&&id!==tid);const ax=nb.reduce((s,id)=>s+P[id][0],0),ay=nb.reduce((s,id)=>s+P[id][1],0);return{n,a:nb.length?Math.atan2(ay,ax/1.4):Math.PI/2}}).sort((p,q)=>p.a-q.a);
-  const minGap=2*Math.PI/Math.max(want.length,7);for(let k=1;k<want.length;k++)if(want[k].a-want[k-1].a<minGap)want[k].a=want[k-1].a+minGap;
-  want.forEach(({n,a})=>{const x=1.4*R*Math.cos(a),y=R*Math.sin(a);P[n.id]=free(x,y,n)?[Math.round(x),Math.round(y)]:spot(x,y,n,x,y)})}
+ /* everything else sits just outside whatever it connects to most */
+ const pts0=Object.values(P),cx0=pts0.reduce((a,p)=>a+p[0],0)/pts0.length,cy0=pts0.reduce((a,p)=>a+p[1],0)/pts0.length;
+ let left=N.filter(n=>!P[n.id]);for(let pass=0;pass<4&&left.length;pass++){left.forEach(n=>{if(P[n.id])return;
+  const nb=g.E.filter(e=>e.f===n.id||e.t===n.id).map(e=>e.f===n.id?e.t:e.f).filter(id=>P[id]);if(!nb.length&&pass<3)return;
+  const cnt={};nb.forEach(id=>cnt[id]=(cnt[id]||0)+1);const anc=nb.sort((a,b)=>cnt[b]-cnt[a]||(b===tid)-(a===tid))[0];
+  const[ax,ay]=anc?P[anc]:[cx0,cy0+300];let dx=ax-cx0,dy=ay-cy0;const l=Math.hypot(dx,dy)||1;dx/=l;dy/=l;if(!anc||l<5){dx=0;dy=1}
+  const x=ax+dx*280,y=ay+dy*170;P[n.id]=free(x,y,n)?[Math.round(x),Math.round(y)]:spot(x,y,n,dx,dy)});left=N.filter(n=>!P[n.id])}
  S.pos={};N.forEach(n=>S.pos[n.id]=P[n.id]);UI.loop=null}
 function viewFor(N){if(!N.length)return[0,0,1000,660];let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;N.forEach(n=>{const{w,h}=box(n),[x,y]=S.pos[n.id];x0=Math.min(x0,x-w/2);y0=Math.min(y0,y-h/2);x1=Math.max(x1,x+w/2);y1=Math.max(y1,y+h/2)});
  const w=Math.max(900,x1-x0+120),h=Math.max(600,y1-y0+150);return[Math.round((x0+x1)/2-w/2),Math.round((y0+y1)/2-h/2+25),Math.round(w),Math.round(h)]}
@@ -456,10 +458,29 @@ function render(){prep();autoLinks();$('#m-adult').setAttribute('aria-pressed',S
 
 /* ---------- example (the guide's worry example) ---------- */
 function example(){const m=S.meta.mode;S=blank(m);S.meta.name='Sample';const teen=m==='teen';
- const mk=(role,label,ref)=>{const n=addNode(role,ref);n.label=label;reclass(n);n.ask=false;return n};
- const t=mk('target',teen?'Freaking out about my grades':'Worry about losing my job'),o=mk('outcome',teen?'Feel okay going to school':'Feel steady at work and sleep through the night');
- const a=mk('before',teen?'Getting a bad test back':'Criticism from my boss'),c=mk('after',teen?'Up late on my phone':'Trouble sleeping'),f=mk('between',teen?'Tired at school':'Fatigue',c.id),h=mk('help',teen?'Shooting hoops':'Exercise'),w=mk('other',teen?'Skipping lunch with friends':'Pulling away from friends');
- Object.assign(S.edges,{[a.id+'>'+t.id]:7,[t.id+'>'+c.id]:8,[c.id+'>'+t.id]:6,[c.id+'>'+f.id]:9,[f.id+'>'+t.id]:5,[h.id+'>'+f.id]:-4,[h.id+'>'+t.id]:-3,[f.id+'>'+h.id]:-6,[w.id+'>'+t.id]:4,[w.id+'>'+h.id]:-5,[t.id+'>'+w.id]:5});
+ const mk=(role,label,cat,ref)=>{const n=addNode(role,ref);n.label=label;n.cat=cat;n.set=true;n.ask=false;return n};
+ const E=(a,b,w)=>{S.edges[a.id+'>'+b.id]=w};
+ if(!teen){
+  const t=mk('target','Lying awake replaying work mistakes','attention'),o=mk('outcome','Be present with my kids in the evenings','');
+  const b1=mk('before','Emails coming in after 6pm','context'),b2=mk('before','My manager’s short replies','social');
+  const a1=mk('after','Glass of wine to switch off','behavior'),a2=mk('after','Scrolling the news in bed','behavior');
+  const w1=mk('between','Broken sleep','biology',a1.id);
+  const h1=mk('help','Morning walk with the dog','behavior'),h2=mk('help','Calling my sister','social');
+  const s1=mk('other','I’m not cut out for this job','self'),f1=mk('other','Dread on Sunday nights','affect'),c1=mk('other','If I slip up, I’ll be let go','cognition'),bd=mk('other','Tight jaw and shoulders','biology'),so=mk('other','Cancelling plans with friends','social'),mo=mk('other','Lost sight of why I took this job','motivation');
+  E(b1,t,7);E(b2,c1,6);E(c1,t,6);E(t,a1,7);E(a1,w1,8);E(w1,t,6);E(t,a2,6);E(a2,t,5);E(t,s1,5);E(s1,t,6);E(s1,f1,5);E(f1,a1,4);E(t,bd,5);E(bd,w1,4);
+  E(w1,so,5);E(so,h2,-5);E(so,s1,3);E(s1,mo,4);E(mo,h1,-3);
+  E(w1,h1,-6);E(h1,w1,-4);E(h1,bd,-4);E(h1,o,4);E(o,h1,4);E(h2,s1,-4);E(h2,o,3);E(o,h2,3);E(t,o,-6);E(f1,o,-4);
+ }else{
+  const t=mk('target','Freaking out before tests','affect'),o=mk('outcome','Feel okay walking into school','');
+  const b1=mk('before','Mom asking about my grades','social'),b2=mk('before','Sunday night before school','context');
+  const a1=mk('after','Staying up late on my phone','behavior'),a2=mk('after','Skipping first period','behavior');
+  const w1=mk('between','Wiped out all day','biology',a1.id);
+  const h1=mk('help','Shooting hoops after school','behavior'),h2=mk('help','Texting my best friend','social');
+  const s1=mk('other','I’m just stupid','self'),c1=mk('other','Everyone thinks I’m a mess','cognition'),at=mk('other','Can’t focus in class','attention'),bd=mk('other','Stomach aches in the morning','biology'),mo=mk('other','Don’t care about school anymore','motivation'),so=mk('other','Pulling away from my friends','social');
+  E(b1,t,6);E(b2,t,5);E(b2,bd,4);E(t,a1,7);E(a1,w1,8);E(w1,t,5);E(t,a2,6);E(a2,at,5);E(at,t,4);E(t,s1,6);E(s1,t,5);E(s1,mo,5);E(mo,a2,5);E(t,bd,6);E(bd,a2,5);
+  E(c1,so,6);E(so,s1,4);E(so,h2,-5);E(w1,at,5);
+  E(w1,h1,-6);E(h1,w1,-4);E(h1,o,4);E(o,h1,4);E(h2,h1,4);E(h1,h2,3);E(h2,c1,-4);E(t,o,-6);E(mo,o,-4);
+ }
  autoLinks();arrange()}
 
 /* ---------- modals ---------- */
