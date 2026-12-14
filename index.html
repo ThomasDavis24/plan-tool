@@ -326,30 +326,35 @@ function seed(n){const P=S.pos,t=target(),tp=t&&P[t.id]||[500,330],rp=n.ref&&P[n
  return{target:[500,330],outcome:[tp[0],tp[1]-200],before:[tp[0]-310,tp[1]],after:[tp[0]+310,tp[1]],between:rp?[(rp[0]+tp[0])/2+40,Math.max(rp[1],tp[1])+170]:[tp[0]+200,tp[1]+180],help:[tp[0],tp[1]+230],barrier:rp?[rp[0]-280,rp[1]+40]:[tp[0]-280,tp[1]+230],other:[tp[0]-250,tp[1]-180]}[n.role]}
 function overlaps(x,y,n,ignore){const b=box(n);return S.nodes.some(m=>{if(m.id===ignore||!S.pos[m.id]||!m.label.trim())return false;const[mx,my]=S.pos[m.id],c=box(m);return Math.abs(mx-x)<(b.w+c.w)/2+24&&Math.abs(my-y)<(b.h+c.h)/2+18})}
 function place(n){const[x0,y0]=seed(n);for(let r=0;r<900;r+=30)for(let a=0;a<12;a++){const x=Math.round(x0+r*1.3*Math.cos(a*Math.PI/6)),y=Math.round(y0+r*Math.sin(a*Math.PI/6));if(!overlaps(x,y,n,n.id)){S.pos[n.id]=[x,y];return}}S.pos[n.id]=[x0,y0]}
-function arrange(){const g=graph(),N=g.N;if(!N.length)return;const ids=N.map(n=>n.id),byId={};N.forEach(n=>byId[n.id]=n);
- const E=g.E.filter(e=>e.f!==e.t),out={},inn={};ids.forEach(i=>{out[i]=[];inn[i]=[]});E.forEach(e=>{out[e.f].push(e);inn[e.t].push(e)});
- /* 1. order the nodes so most arrows point forward (greedy feedback-arc ordering, nudged by role) */
- const BIAS={before:4,barrier:2,help:1.5,target:1,other:0,after:-1,between:-1.5,outcome:-6};
- const left=new Set(ids),s1=[],s2=[],deg=(v,dir)=>(dir==='o'?out[v]:inn[v]).filter(e=>left.has(dir==='o'?e.t:e.f)).reduce((a,e)=>a+Math.abs(e.w),0);
- while(left.size){let moved=true;while(moved){moved=false;for(const v of[...left]){if(!out[v].some(e=>left.has(e.t))&&byId[v].role!=='before'){s2.unshift(v);left.delete(v);moved=true}}
-   for(const v of[...left]){if(!inn[v].some(e=>left.has(e.f))){s1.push(v);left.delete(v);moved=true}}}
-  if(!left.size)break;let best=null,bs=-1e9;for(const v of left){const sc=deg(v,'o')-deg(v,'i')+(BIAS[byId[v].role]||0)*3;if(sc>bs){bs=sc;best=v}}s1.push(best);left.delete(best)}
- const seq=[...s1,...s2],pos={};seq.forEach((v,i)=>pos[v]=i);
- /* 2. columns: longest path along forward arrows */
- const L={};seq.forEach(v=>{L[v]=0;inn[v].forEach(e=>{if(pos[e.f]<pos[v])L[v]=Math.max(L[v],L[e.f]+1)})});
- const o=outcome();if(o&&byId[o.id])L[o.id]=Math.max(...ids.filter(i=>i!==o.id).map(i=>L[i]),0)+1;
- /* fold the chain into a few columns so the map keeps a screen-friendly shape */
- const Lmax=Math.max(...ids.map(i=>L[i]),1),nL=Math.max(Math.min(3,Lmax+1),Math.min(6,Lmax+1,Math.round(Math.sqrt(ids.length)*.9)));
- const C={};ids.forEach(v=>C[v]=Math.round(L[v]*(nL-1)/Lmax));if(o&&byId[o.id])C[o.id]=nL-1;
- ids.forEach(v=>L[v]=C[v]);const cols=Array.from({length:nL},()=>[]);seq.forEach(v=>cols[L[v]].push(v));
- /* 3. order within columns to reduce crossings (barycenter sweeps) */
- const RO={before:0,target:1,after:2,between:3,other:4,help:5,barrier:6,outcome:7};cols.forEach(c=>c.sort((a,b)=>RO[byId[a].role]-RO[byId[b].role]));
- const idx={};const reidx=()=>cols.forEach(c=>c.forEach((v,i)=>idx[v]=i/(Math.max(1,c.length-1))));reidx();
- const nb=v=>[...out[v].map(e=>e.t),...inn[v].map(e=>e.f)];
- for(let it=0;it<10;it++){const order=it%2?[...cols.keys()].reverse():[...cols.keys()];order.forEach(k=>{const c=cols[k];const bc={};c.forEach(v=>{const ns=nb(v).filter(u=>Math.abs(L[u]-k)===1);bc[v]=ns.length?ns.reduce((a,u)=>a+idx[u],0)/ns.length:idx[v]});c.sort((a,b)=>bc[a]-bc[b]);reidx()})}
- /* 4. coordinates */
- const P={},colW=400;cols.forEach((c,k)=>{const hs=c.map(v=>box(byId[v]).h),tot=hs.reduce((a,h)=>a+h,0)+(c.length-1)*46;let y=-tot/2;c.forEach((v,i)=>{P[v]=[k*colW+(i%2?40:-40)*(c.length>3?1:0),Math.round(y+hs[i]/2)];y+=hs[i]+46})});
- S.pos={};ids.forEach(v=>S.pos[v]=P[v]);UI.loop=null}
+function arrange(){const g=graph(),N=g.N;if(!N.length)return;const byId={};N.forEach(n=>byId[n.id]=n);const t=target(),tid=t&&g.ok[t.id]?t.id:N[0].id;
+ const C=curated(),P={};P[tid]=[0,0];
+ const free=(x,y,n,gap=40)=>{const b=box(n);return!Object.keys(P).some(id=>{const[mx,my]=P[id],c=box(byId[id]);return Math.abs(mx-x)<(b.w+c.w)/2+gap&&Math.abs(my-y)<(b.h+c.h)/2+gap*.8})};
+ const spot=(x0,y0,n,dx,dy)=>{for(let r=0;r<2400;r+=40)for(let a=0;a<16;a++){const ang=Math.atan2(dy,dx)+(a%2?1:-1)*Math.ceil(a/2)*Math.PI/8,x=x0+r*1.3*Math.cos(ang),y=y0+r*Math.sin(ang);if(free(x,y,n))return[Math.round(x),Math.round(y)]}return[x0,y0]};
+ /* 1. take the most telling loops and group the ones that share items */
+ const pickN=(type,n)=>C.all.filter(c=>c.type===type).sort((a,b)=>b.sc-a.sc).slice(0,n);
+ const loops=[...pickN('stuck',6),...pickN('tip',2),...pickN('flex',3)];
+ const groups=[];loops.forEach(c=>{const set=new Set(c.nodes.filter(id=>id!==tid));
+  const hit=groups.find(gr=>gr.type===(c.type==='flex'?'flex':c.type==='tip'?'tip':'stuck')&&[...set].filter(id=>gr.set.has(id)).length>=Math.min(2,set.size));
+  if(hit){hit.loops.push(c);set.forEach(id=>hit.set.add(id))}else groups.push({type:c.type==='flex'?'flex':c.type==='tip'?'tip':'stuck',loops:[c],set})});
+ /* each item belongs to the first group it appears in; order items the way the loops run */
+ const owned=new Set([tid]);groups.forEach(gr=>{const seq=[];gr.loops.forEach(c=>{const i0=c.nodes.indexOf(tid);const run=i0<0?c.nodes:c.nodes.slice(i0+1).concat(c.nodes.slice(0,i0));run.forEach(id=>{if(!owned.has(id)&&!seq.includes(id))seq.push(id)})});seq.forEach(id=>owned.add(id));gr.seq=seq});
+ const G2=groups.filter(gr=>gr.seq.length);
+ /* 2. stuck groups fan out on the left, moving groups on the right, tipping groups below */
+ const side={stuck:[],tip:[],flex:[]};G2.forEach(gr=>side[gr.type].push(gr));
+ const fan=(arr,center,spread)=>arr.forEach((gr,i)=>gr.ang=center+(arr.length>1?(i-(arr.length-1)/2)*spread/(arr.length-1):0));
+ fan(side.stuck,Math.PI,Math.min(2.2,.9*(side.stuck.length-1)));fan(side.flex,0,Math.min(1.6,.8*(side.flex.length-1)));fan(side.tip,Math.PI/2,Math.min(1.2,.7*(side.tip.length-1)));
+ G2.forEach(gr=>{const k=gr.seq.length,r=Math.max(150,k*62),D=r+300;const cx=1.35*D*Math.cos(gr.ang),cy=D*Math.sin(gr.ang)*.85;
+  const span=k===1?0:Math.min(2*Math.PI*.8,k*0.75),start=gr.ang+Math.PI-span/2;
+  gr.seq.forEach((id,j)=>{const a=k===1?gr.ang+Math.PI:start+(k===1?0:j*span/(k-1)),x=cx+1.35*r*Math.cos(a)*(k===1?0:1),y=cy+r*Math.sin(a)*(k===1?0:1);P[id]=free(x,y,byId[id])?[Math.round(x),Math.round(y)]:spot(x,y,byId[id],x,y)})});
+ /* 3. the outcome goes beyond the moving side; everything else sits just outside what it connects to most */
+ const o=outcome();if(o&&g.ok[o.id]&&!P[o.id]){const xs=Object.values(P).map(p=>p[0]);P[o.id]=spot(Math.max(...xs)+320,0,o,1,0)}
+ const pts=Object.values(P),cx0=pts.reduce((a,p)=>a+p[0],0)/pts.length,cy0=pts.reduce((a,p)=>a+p[1],0)/pts.length;
+ let rest=N.filter(n=>!P[n.id]);for(let pass=0;pass<4&&rest.length;pass++){rest.forEach(n=>{if(P[n.id])return;const nb=g.E.filter(e=>e.f===n.id||e.t===n.id).map(e=>e.f===n.id?e.t:e.f).filter(id=>P[id]&&id!==tid);if(!nb.length&&pass<1)return;
+  if(!nb.length){const lft=['before','barrier'].includes(n.role)||g.E.some(e=>e.f===n.id&&e.t===tid),dx=lft?-1:.3,dy=lft?-.35:1;P[n.id]=spot(dx*420,dy*300,n,dx,dy);return}
+  const anc=nb[0],[ax,ay]=P[anc];let dx=ax-cx0,dy=ay-cy0;const l=Math.hypot(dx,dy)||1;dx/=l;dy/=l;P[n.id]=spot(ax+dx*300,ay+dy*200,n,dx||0,dy||1)});rest=N.filter(n=>!P[n.id])}
+ /* 4. final spacing pass */
+ const ids=N.map(n=>n.id);for(let it=0;it<60;it++)for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++){const a=P[ids[i]],b=P[ids[j]],A=box(byId[ids[i]]),B=box(byId[ids[j]]),ox=(A.w+B.w)/2+40-Math.abs(a[0]-b[0]),oy=(A.h+B.h)/2+32-Math.abs(a[1]-b[1]);if(ox>0&&oy>0){if(ids[i]===tid||ids[j]===tid){const m=ids[i]===tid?b:a,f=ids[i]===tid?a:b;if(ox<oy)m[0]+=(m[0]<f[0]?-1:1)*ox;else m[1]+=(m[1]<f[1]?-1:1)*oy}else if(ox<oy){const s=a[0]<b[0]?-1:1;a[0]+=s*ox/2;b[0]-=s*ox/2}else{const s=a[1]<b[1]?-1:1;a[1]+=s*oy/2;b[1]-=s*oy/2}}}
+ S.pos={};ids.forEach(v=>S.pos[v]=P[v].map(Math.round));UI.loop=null}
 function viewFor(N){if(!N.length)return[0,0,1000,660];let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;N.forEach(n=>{const{w,h}=box(n),[x,y]=S.pos[n.id];x0=Math.min(x0,x-w/2);y0=Math.min(y0,y-h/2);x1=Math.max(x1,x+w/2);y1=Math.max(y1,y+h/2)});
  const w=Math.max(900,x1-x0+120),h=Math.max(600,y1-y0+150);return[Math.round((x0+x1)/2-w/2),Math.round((y0+y1)/2-h/2+25),Math.round(w),Math.round(h)]}
 function clip(cx,cy,hw,hh,tx,ty){const dx=tx-cx,dy=ty-cy;if(!dx&&!dy)return[cx,cy];const s=Math.min(hw/Math.abs(dx||1e-9),hh/Math.abs(dy||1e-9));return s>=1?[cx,cy]:[cx+dx*s,cy+dy*s]}
