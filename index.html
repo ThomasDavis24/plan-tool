@@ -492,8 +492,9 @@ function applyDraft(v,mode){if(typeof v==='string')v=JSON.parse(v);if(!v||!Array
  UI.sel=UI.selE=UI.focus=null;fit()}
 async function buildFromTalk(){const txt=S.talk.text.trim(),btn=$('#buildbtn');
  if(txt.length<25)return toast(T('Add a bit more first','Say a little more first'));
- if(!SM)return toast(T('Map building isn’t available in this view. Try Chrome or the Claude desktop app.','This isn’t available here. Try Chrome or the Claude app.'));
- const mode=$('#talk-mode').value;btn.disabled=true;btn.textContent=T('Building…','Making it…');$('#buildst').textContent=T('Drafting the network from the client’s words…','Turning your words into a map…');
+ const mode=$('#talk-mode').value;btn.disabled=true;btn.textContent=T('Building…','Making it…');
+ if(!SM&&window.claude&&window.claude.use){$('#buildst').textContent=T('Connecting to Claude…','Connecting…');try{SM=await window.claude.use('sample')}catch(e){SM=null}}
+ if(!SM){btn.disabled=false;btn.textContent=T('Build map from this','Make my map');$('#buildst').textContent=T('Map building isn’t available in this view. Open PLAN from its own page on claude.ai (claude.ai/artifact/…) rather than the side panel, then try again.','This isn’t available here. Open PLAN on its own page and try again.');return}$('#buildst').textContent=T('Drafting the network from the client’s words…','Turning your words into a map…');
  if(UI.listening&&D){try{await D.stop()}catch(e){}}
  try{const v=await SM.json(PROMPT(S.talk.text.trim()),{modelTier:'default'});commit(()=>applyDraft(v,mode));toast(T('Draft map built. Review each element and arrow with the client.','Here’s your map! Change anything that doesn’t fit.'))}
  catch(e){const c=e&&e.code;if(c==='not_granted')SM=null;
