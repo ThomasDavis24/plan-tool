@@ -46,7 +46,7 @@ header button:hover{background:rgba(255,255,255,.1)}
     <button data-act="speak" id="speak" hidden>Speak</button>
     <button data-act="undo">Undo</button>
     <button data-act="save">Save</button>
-    <button data-act="saved">Saved</button>
+    <button data-act="saved">Folders</button>
     <button data-act="clear" id="clearbtn">Clear</button>
     <button data-act="summary">Summary</button>
   </div>
@@ -102,6 +102,13 @@ details.links{display:grid;gap:6px}
 .why{margin:0;font-size:15px;border-left:4px solid var(--acc);padding:2px 0 2px 10px}
 .pmap .node.tgt rect{stroke-width:4.5}
 .pmap .dim{opacity:.2}
+.fold{border:1px solid var(--line);border-radius:14px;padding:12px;display:grid;gap:8px;background:var(--card)}
+.fold.cur{border-color:var(--band);border-width:2px}
+.fh{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.fh h3{font-size:20px}
+.fold .row{display:flex;gap:8px;flex-wrap:wrap}
+.fold .it,.dlg .it{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 10px;border-radius:10px;background:var(--soft)}
+.fold .it span{flex:1 1 180px;font-size:15px}
+.dlg .row{display:flex;gap:8px;flex-wrap:wrap}
 .priv{font-size:14px;color:var(--mut);margin:0}
 @media(max-width:860px){main{grid-template-columns:minmax(0,1fr);height:auto}#panel{border-right:0;order:2}#mapwrap{order:1;height:58vh;min-height:380px}}
 </style>
@@ -260,13 +267,24 @@ function seed(n){const P=S.pos,t=target(),tp=t&&P[t.id]||[500,330],rp=n.ref&&P[n
  return{target:[500,330],outcome:[tp[0],tp[1]-200],before:[tp[0]-310,tp[1]],after:[tp[0]+310,tp[1]],between:rp?[(rp[0]+tp[0])/2+40,Math.max(rp[1],tp[1])+170]:[tp[0]+200,tp[1]+180],help:[tp[0],tp[1]+230],barrier:rp?[rp[0]-280,rp[1]+40]:[tp[0]-280,tp[1]+230],other:[tp[0]-250,tp[1]-180]}[n.role]}
 function overlaps(x,y,n,ignore){const b=box(n);return S.nodes.some(m=>{if(m.id===ignore||!S.pos[m.id]||!m.label.trim())return false;const[mx,my]=S.pos[m.id],c=box(m);return Math.abs(mx-x)<(b.w+c.w)/2+24&&Math.abs(my-y)<(b.h+c.h)/2+18})}
 function place(n){const[x0,y0]=seed(n);for(let r=0;r<900;r+=30)for(let a=0;a<12;a++){const x=Math.round(x0+r*1.3*Math.cos(a*Math.PI/6)),y=Math.round(y0+r*Math.sin(a*Math.PI/6));if(!overlaps(x,y,n,n.id)){S.pos[n.id]=[x,y];return}}S.pos[n.id]=[x0,y0]}
-function arrange(){const{N,E}=graph(),P={};S.pos={};N.forEach(n=>{place(n);P[n.id]=[...S.pos[n.id]]});
- for(let it=0;it<220;it++){const F={};N.forEach(n=>F[n.id]=[0,0]);
-  for(let i=0;i<N.length;i++)for(let j=i+1;j<N.length;j++){const a=P[N[i].id],b=P[N[j].id];let dx=a[0]-b[0],dy=a[1]-b[1],d=Math.hypot(dx,dy)||1;const f=60000/(d*d);F[N[i].id][0]+=dx/d*f;F[N[i].id][1]+=dy/d*f*1.4;F[N[j].id][0]-=dx/d*f;F[N[j].id][1]-=dy/d*f*1.4}
-  E.forEach(e=>{const a=P[e.f],b=P[e.t];const dx=b[0]-a[0],dy=b[1]-a[1],d=Math.hypot(dx,dy)||1,f=(d-280)*.05;F[e.f][0]+=dx/d*f;F[e.f][1]+=dy/d*f;F[e.t][0]-=dx/d*f;F[e.t][1]-=dy/d*f});
-  N.forEach(n=>{const s=S.pos[n.id];F[n.id][0]+=(s[0]-P[n.id][0])*.02;F[n.id][1]+=(s[1]-P[n.id][1])*.02;const c=Math.max(-30,Math.min(30,F[n.id][0])),d=Math.max(-30,Math.min(30,F[n.id][1]));P[n.id][0]+=c;P[n.id][1]+=d})}
- for(let it=0;it<60;it++)for(let i=0;i<N.length;i++)for(let j=i+1;j<N.length;j++){const a=P[N[i].id],b=P[N[j].id],A=box(N[i]),B=box(N[j]),ox=(A.w+B.w)/2+24-Math.abs(a[0]-b[0]),oy=(A.h+B.h)/2+18-Math.abs(a[1]-b[1]);if(ox>0&&oy>0){if(ox<oy){const s=a[0]<b[0]?-1:1;a[0]+=s*ox/2;b[0]-=s*ox/2}else{const s=a[1]<b[1]?-1:1;a[1]+=s*oy/2;b[1]-=s*oy/2}}}
- N.forEach(n=>S.pos[n.id]=P[n.id].map(Math.round))}
+function arrange(){const{N}=graph(),ok=new Set(N.map(n=>n.id)),P={},L=r=>S.nodes.filter(n=>n.role===r&&ok.has(n.id));
+ const col=(arr,x,cy,gap=125)=>arr.forEach((n,i)=>P[n.id]=[x,Math.round(cy+(i-(arr.length-1)/2)*gap)]);
+ const row=(arr,cx,y,gap=245)=>arr.forEach((n,i)=>P[n.id]=[Math.round(cx+(i-(arr.length-1)/2)*gap),y]);
+ const t=L('target')[0];if(t)P[t.id]=[0,0];
+ const bf=L('before'),af=L('after'),bt=L('between');
+ col(bf,-370,0);
+ const right=[...af];col(right,370,0);
+ af.forEach(a=>{bt.filter(b=>b.ref===a.id).forEach((b,i)=>P[b.id]=[670,P[a.id][1]+70+i*120])});
+ let rb=Math.max(0,...Object.values(P).map(p=>p[1]));bt.filter(b=>!P[b.id]).forEach(b=>P[b.id]=[670,rb+=125]);
+ const hy=Math.max(280,Math.max(0,...Object.values(P).map(p=>p[1]))+170);
+ const hs=L('help');row(hs,-60,hy,280);
+ hs.forEach(h=>{const bs=L('barrier').filter(b=>b.ref===h.id);bs.forEach((b,i)=>P[b.id]=[P[h.id][0]+(i-(bs.length-1)/2)*230,hy+190+(i%2)*20])});
+ L('barrier').filter(b=>!P[b.id]).forEach((b,i)=>P[b.id]=[-370-i*240,hy+190]);
+ const o=L('outcome')[0],top=-Math.max(250,bf.length*62+110,af.length*62+110);if(o)P[o.id]=[0,top];
+ L('other').forEach((n,i)=>P[n.id]=[(i%2?1:-1)*(300+Math.floor(i/2)*245),top]);
+ N.forEach(n=>{if(!P[n.id])P[n.id]=[0,top-150]});
+ for(let it=0;it<40;it++)for(let i=0;i<N.length;i++)for(let j=i+1;j<N.length;j++){const a=P[N[i].id],b=P[N[j].id],A=box(N[i]),B=box(N[j]),ox=(A.w+B.w)/2+28-Math.abs(a[0]-b[0]),oy=(A.h+B.h)/2+22-Math.abs(a[1]-b[1]);if(ox>0&&oy>0){if(ox<oy){const s=a[0]<b[0]?-1:1;a[0]+=s*ox/2;b[0]-=s*ox/2}else{const s=a[1]<b[1]?-1:1;a[1]+=s*oy/2;b[1]-=s*oy/2}}}
+ S.pos={};N.forEach(n=>S.pos[n.id]=P[n.id].map(Math.round))}
 function viewFor(N){if(!N.length)return[0,0,1000,660];let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;N.forEach(n=>{const{w,h}=box(n),[x,y]=S.pos[n.id];x0=Math.min(x0,x-w/2);y0=Math.min(y0,y-h/2);x1=Math.max(x1,x+w/2);y1=Math.max(y1,y+h/2)});
  const w=Math.max(900,x1-x0+120),h=Math.max(600,y1-y0+150);return[Math.round((x0+x1)/2-w/2),Math.round((y0+y1)/2-h/2+25),Math.round(w),Math.round(h)]}
 function clip(cx,cy,hw,hh,tx,ty){const dx=tx-cx,dy=ty-cy;if(!dx&&!dy)return[cx,cy];const s=Math.min(hw/Math.abs(dx||1e-9),hh/Math.abs(dy||1e-9));return s>=1?[cx,cy]:[cx+dx*s,cy+dy*s]}
@@ -358,7 +376,7 @@ function renderPanel(){const p=$('#panel'),same=renderPanel.k===S.step,sc=p.scro
  <div class="body">${SF[S.step]()}</div>
  <div class="nav"><button data-act="go" data-v="${S.step-1}"${S.step?'':' style="visibility:hidden"'}>← Back</button>${S.step<5?`<button class="pri" data-act="go" data-v="${S.step+1}">Next →</button>`:''}</div>`;
  p.scrollTop=same?sc:0}
-function render(){prep();autoLinks();$('#m-adult').setAttribute('aria-pressed',S.meta.mode==='adult');$('#m-teen').setAttribute('aria-pressed',S.meta.mode==='teen');$('#who').textContent=S.meta.name;drawMap();renderPanel();renderInsp();legend()}
+function render(){prep();autoLinks();$('#m-adult').setAttribute('aria-pressed',S.meta.mode==='adult');$('#m-teen').setAttribute('aria-pressed',S.meta.mode==='teen');$('#who').textContent=[S.meta.name,S.meta.folder&&store.folders[S.meta.folder]?'Folder: '+store.folders[S.meta.folder].name:''].filter(Boolean).join(' · ');drawMap();renderPanel();renderInsp();legend()}
 
 /* ---------- example (the guide's worry example) ---------- */
 function example(){const m=S.meta.mode;S=blank(m);S.meta.name='Sample';const teen=m==='teen';
@@ -389,13 +407,28 @@ function summaryText(){const s=sumData(),L=['PLAN'+(S.meta.name?' · '+S.meta.na
  if(s.lv.length){L.push('','Places to push:');s.lv.forEach(x=>L.push('  • '+strip(x.why)))}
  if(S.plan.focus||S.plan.step||S.plan.measure){L.push('','Where to start: '+lbl(S.plan.focus));if(S.plan.step)L.push('  Small step: '+S.plan.step);if(S.plan.measure)L.push('  How we’ll know: '+S.plan.measure)}
  L.push('','Arrows:');graph().E.forEach(e=>L.push(`  ${lbl(e.f)} → ${lbl(e.t)} (${e.w>0?'+':''}${e.w})`));return L.join('\n')}
-function savedList(){const list=Object.entries(store.saved).sort((a,b)=>b[1].at.localeCompare(a[1].at));
- openModal(`<div class="hd"><h2>Saved in this tab</h2><button data-act="close">Close</button></div>
- <p class="priv">These live only in this browser tab and are erased when it closes.</p>
- <div class="saved">${list.length?list.map(([k,v])=>`<div class="it"><span>${esc(v.name)}</span><button data-act="open" data-k="${esc(k)}">Open</button><button data-act="del" data-k="${esc(k)}">Delete</button></div>`).join(''):`<p class="hint">Nothing saved yet. Use Save at the top.</p>`}</div>
- <div style="display:flex;gap:8px;flex-wrap:wrap"><button data-act="new">New blank map</button><button data-act="wipe">${UI.wipe?'Tap again to erase everything':'Erase everything in this tab'}</button></div>`)}
+/* ---------- folders (live in this tab; download to keep) ---------- */
+store.folders=store.folders||{};
+if(store.saved&&Object.keys(store.saved).length){store.folders.unfiled={name:'Unfiled',maps:store.saved};}store.saved={};
+const fName=f=>esc((store.folders[f]||{}).name||'');
+function mapName(){const t=target(),tm=new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});return S.meta.date+' · '+tm+(t&&t.label?' · '+t.label.slice(0,40):'')}
+function saveTo(fid){const f=store.folders[fid];if(!f)return;S.meta.folder=fid;f.maps['m'+Date.now()]={name:mapName(),at:new Date().toISOString(),data:JSON.parse(JSON.stringify(S))};save();toast(`Saved to ${f.name}`)}
+function mkFolder(name){const id='f'+Date.now();store.folders[id]={name:name.trim()||S.meta.name||'Untitled',maps:{}};save();return id}
+function folders(msg){const fs=Object.entries(store.folders).sort((a,b)=>a[1].name.localeCompare(b[1].name));
+ openModal(`<div class="hd"><h2>Folders</h2><button data-act="close">Close</button></div>
+ ${msg?`<p class="lbl" style="margin:0">${msg}</p>`:''}
+ <div class="inrow"><input type="text" id="nf" placeholder="${T('Client initials','Name')}" value="${esc(S.meta.name)}" aria-label="Folder name"><button class="pri" data-act="mkfolder">New folder</button></div>
+ ${fs.length?fs.map(([id,f])=>{const ms=Object.entries(f.maps).sort((a,b)=>b[1].at.localeCompare(a[1].at));return`<div class="fold${S.meta.folder===id?' cur':''}">
+  <div class="fh"><h3>${esc(f.name)}</h3><span class="hint">${ms.length} map${ms.length===1?'':'s'}${S.meta.folder===id?' · current':''}</span></div>
+  <div class="row"><button class="pri" data-act="saveto" data-f="${id}">Save current map here</button><button data-act="dl" data-f="${id}">Download folder</button><button data-act="delf" data-f="${id}">${UI.delF===id?'Tap again to delete folder':'Delete folder'}</button></div>
+  ${ms.map(([k,m])=>`<div class="it"><span>${esc(m.name)}</span><button data-act="open" data-f="${id}" data-k="${k}">Open</button><button data-act="del" data-f="${id}" data-k="${k}">Delete</button></div>`).join('')}</div>`}).join(''):`<p class="hint">No folders yet. Make one for each client.</p>`}
+ <div class="box"><label class="lbl">Open a downloaded folder file<input type="file" id="ff" accept=".json,application/json" style="margin-top:6px"></label></div>
+ <p class="priv">Folders live only in this browser tab and are erased when it closes. To keep one, use <b>Download folder</b> and store the file somewhere secure, such as your agency’s approved drive. Open it here next session.</p>
+ <div class="row"><button data-act="new">New blank map</button><button data-act="wipe">${UI.wipe?'Tap again to erase everything':'Erase everything in this tab'}</button></div>`)}
+function download(fid){const f=store.folders[fid];const blob=new Blob([JSON.stringify({plan_folder:1,name:f.name,maps:f.maps},null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=('PLAN '+f.name).replace(/[^\w .-]+/g,'').trim()+'.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);toast('Folder downloaded')}
+function loadFolderFile(file){const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!d.plan_folder||!d.maps)throw 0;const ex=Object.keys(store.folders).find(k=>store.folders[k].name===d.name);const id=ex||mkFolder(d.name||'Imported');Object.assign(store.folders[id].maps,d.maps);save();folders();toast(`Opened ${d.name}`)}catch(e){toast('That isn’t a PLAN folder file')}};r.readAsText(file)}
 async function copy(t,m){try{await navigator.clipboard.writeText(t);toast(m)}catch(e){toast('Copy was blocked by the browser')}}
-function wipeScreen(){stopMic();const m=S.meta.mode;S=blank(m);hist=[];UI.sel=UI.selE=null;UI.links={};save();render()}
+function wipeScreen(){stopMic();const m=S.meta.mode;S=blank(m);UI.delF=null;hist=[];UI.sel=UI.selE=null;UI.links={};save();render()}
 
 /* ---------- on-device voice (audio never leaves the computer) ---------- */
 let D=null;
@@ -431,7 +464,7 @@ document.addEventListener('input',e=>{const t=e.target;const start=()=>{if(!UI.t
  if(t.dataset.item){start();const n=NODE(t.dataset.item);n.label=t.value;reclass(n);const c=$('#cat-'+n.id);if(c)c.innerHTML=catLine(n);autoLinks();save();drawMap()}
  if(t.id==='i-label'){start();const n=NODE(UI.sel);n.label=t.value;reclass(n);save();drawMap()}
  if(t.id==='i-w'){start();S.edges[UI.selE]=+t.value;t.nextElementSibling.textContent=fmtW(t.value);save();drawMap()}});
-document.addEventListener('change',e=>{UI.typing=false});
+document.addEventListener('change',e=>{UI.typing=false;if(e.target.id==='ff'&&e.target.files[0])loadFolderFile(e.target.files[0])});
 document.addEventListener('keydown',e=>{const f=/INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!f){e.preventDefault();undo()}
  if(e.key==='Escape'){closeModal();UI.sel=UI.selE=null;drawMap();renderInsp()}
@@ -457,12 +490,16 @@ function act(a,d,b){switch(a){
  case'summary':summary();break;
  case'copysum':copy(summaryText(),'Summary copied');break;
  case'close':closeModal();break;
- case'save':{const k='m'+Date.now(),tm=new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});store.saved[k]={name:(S.meta.name||'Untitled')+' · '+tm,at:new Date().toISOString(),data:JSON.parse(JSON.stringify(S))};save();toast('Saved in this tab only');break}
- case'saved':UI.wipe=false;savedList();break;
- case'open':{const v=store.saved[d.k];if(v){pushHist();S=Object.assign(blank(),JSON.parse(JSON.stringify(v.data)));save();render();closeModal()}break}
- case'del':delete store.saved[d.k];save();savedList();break;
- case'new':commit(()=>{S=blank(S.meta.mode)});closeModal();break;
- case'wipe':if(!UI.wipe){UI.wipe=true;savedList();break}UI.wipe=false;store.saved={};wipeScreen();closeModal();toast('Everything in this tab was erased');break;
+ case'save':if(S.meta.folder&&store.folders[S.meta.folder])saveTo(S.meta.folder);else{UI.wipe=false;folders('Pick a folder for this map, or make a new one.')}break;
+ case'saved':UI.wipe=false;UI.delF=null;folders();break;
+ case'mkfolder':{const id=mkFolder($('#nf').value);folders();break}
+ case'saveto':saveTo(d.f);folders();break;
+ case'dl':download(d.f);break;
+ case'delf':if(UI.delF!==d.f){UI.delF=d.f;folders();break}delete store.folders[d.f];if(S.meta.folder===d.f)S.meta.folder='';UI.delF=null;save();folders();break;
+ case'open':{const m=store.folders[d.f]&&store.folders[d.f].maps[d.k];if(m){pushHist();S=Object.assign(blank(),JSON.parse(JSON.stringify(m.data)));S.meta.folder=d.f;save();render();closeModal()}break}
+ case'del':delete store.folders[d.f].maps[d.k];save();folders();break;
+ case'new':commit(()=>{const f=S.meta.folder;S=blank(S.meta.mode);S.meta.folder=f});closeModal();break;
+ case'wipe':if(!UI.wipe){UI.wipe=true;folders();break}UI.wipe=false;store.folders={};wipeScreen();closeModal();toast('Everything in this tab was erased');break;
  case'clear':{const c=$('#clearbtn');if(!UI.clearArm){UI.clearArm=true;c.textContent='Tap again to clear';clearTimeout(UI.ct);UI.ct=setTimeout(()=>{UI.clearArm=false;c.textContent='Clear'},3500);break}UI.clearArm=false;c.textContent='Clear';wipeScreen();toast('Cleared');break}
  case'speak':if(!D){vstat(VMSG['no-local'],true);break}if(b.classList.contains('on')){D.stop();micState('idle')}else D.start(intoField,micState,partial).catch(e=>micState('error',(e&&e.code)||'no-local'));break;
  case'idel':{const id=UI.sel;UI.sel=null;commit(()=>{const n=NODE(id);if(n.role==='target'||n.role==='outcome'){n.label='';delete S.pos[id]}else delNode(id)});break}
