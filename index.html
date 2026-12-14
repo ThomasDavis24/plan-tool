@@ -140,7 +140,11 @@ details.links{display:grid;gap:6px}
 .empty{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;text-align:center;padding:30px;color:var(--mut)}
 .empty h3{font-size:24px;color:var(--ink);margin-bottom:6px}
 .mt{position:absolute;top:12px;right:12px}
-.mt button{font-size:14px}
+.mt{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.mt button{font-size:14px}
+.lb{display:flex;gap:4px}.lb button{min-width:44px}.lb button.on{background:var(--band);color:var(--bandink);border-color:var(--band)}
+#loopcap{position:absolute;top:66px;right:12px;max-width:min(420px,calc(100% - 24px));background:var(--card);border:2px solid var(--band);border-radius:12px;padding:10px 12px;font-size:15px;display:none;box-shadow:0 6px 20px rgba(0,0,0,.1)}
+#loopcap b{display:block}#loopcap .link{display:block;margin-top:4px;padding:0}
+.pmap .dim{opacity:.12}
 .legend{position:absolute;left:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;background:color-mix(in srgb,var(--card) 90%,transparent);border:1px solid var(--line);border-radius:10px;padding:7px 10px;max-width:calc(100% - 24px)}
 .legend span{display:inline-flex;align-items:center;gap:6px}
 .legend i{width:14px;height:14px;border-radius:4px;border:2px solid}
@@ -153,7 +157,8 @@ details.links{display:grid;gap:6px}
   <section id="mapwrap" aria-label="Map">
     <svg id="map" class="pmap" viewBox="0 0 1000 680" role="img" aria-label="PLAN network map"></svg>
     <div class="empty" id="empty"><div><h3 id="eh"></h3><p id="ep"></p></div></div>
-    <div class="mt"><button data-act="arrange">Arrange</button></div>
+    <div class="mt"><div id="loopbar" class="lb"></div><button data-act="arrange">Arrange</button></div>
+    <div id="loopcap"></div>
     <div id="insp"></div>
     <div class="legend" id="legend"></div>
   </section>
@@ -250,7 +255,7 @@ function graph(){const N=S.nodes.filter(n=>n.label.trim()),ok={};N.forEach(n=>ok
 function cycles(N,E){const out={};E.forEach(e=>(out[e.f]=out[e.f]||[]).push(e));const ix={};N.forEach((n,i)=>ix[n.id]=i);const res=[];
  for(const n of N){const s=n.id,path=[s],es=[];const dfs=u=>{if(res.length>60)return;for(const e of out[u]||[]){const v=e.t;if(v===s)res.push({nodes:[...path],edges:[...es,e]});else if(ix[v]>ix[s]&&!path.includes(v)&&path.length<6){path.push(v);es.push(e);dfs(v);path.pop();es.pop()}}};dfs(s)}
  return res.map(c=>({...c,sign:c.edges.reduce((p,e)=>p*Math.sign(e.w),1),str:c.edges.reduce((p,e)=>p+Math.abs(e.w),0)/c.edges.length})).sort((a,b)=>a.nodes.length-b.nodes.length||b.str-a.str)}
-function loopKind(c){if(c.sign<0)return['Balancing loop','Settles itself down'];const t=target();return c.nodes.includes(t&&t.id)||c.nodes.some(id=>{const n=NODE(id);return n&&['before','after','between','barrier'].includes(n.role)})?['Keeps the problem going','Keeps you stuck']:['Keeps the good stuff going','Keeps the good stuff going']}
+function loopKind(c){if(c.sign<0)return['Balancing loop','Settles itself down'];const good=c.nodes.some(id=>{const n=NODE(id);return n&&(n.role==='help'||n.role==='outcome')})&&c.edges.every(e=>e.w>0);return good?['Keeps the good stuff going','Keeps the good stuff going']:['Keeps the problem going','Keeps you stuck']}
 function leverage(){const{N,E}=graph(),cs=cycles(N,E).filter(c=>c.sign>0),out=[];
  N.forEach(n=>{const inP=E.filter(e=>e.t===n.id&&e.w>0),inN=E.filter(e=>e.t===n.id&&e.w<0),outE=E.filter(e=>e.f===n.id),loops=cs.filter(c=>c.nodes.includes(n.id)).length;
   let why='';const nm=q(n.label);
@@ -267,40 +272,48 @@ function seed(n){const P=S.pos,t=target(),tp=t&&P[t.id]||[500,330],rp=n.ref&&P[n
  return{target:[500,330],outcome:[tp[0],tp[1]-200],before:[tp[0]-310,tp[1]],after:[tp[0]+310,tp[1]],between:rp?[(rp[0]+tp[0])/2+40,Math.max(rp[1],tp[1])+170]:[tp[0]+200,tp[1]+180],help:[tp[0],tp[1]+230],barrier:rp?[rp[0]-280,rp[1]+40]:[tp[0]-280,tp[1]+230],other:[tp[0]-250,tp[1]-180]}[n.role]}
 function overlaps(x,y,n,ignore){const b=box(n);return S.nodes.some(m=>{if(m.id===ignore||!S.pos[m.id]||!m.label.trim())return false;const[mx,my]=S.pos[m.id],c=box(m);return Math.abs(mx-x)<(b.w+c.w)/2+24&&Math.abs(my-y)<(b.h+c.h)/2+18})}
 function place(n){const[x0,y0]=seed(n);for(let r=0;r<900;r+=30)for(let a=0;a<12;a++){const x=Math.round(x0+r*1.3*Math.cos(a*Math.PI/6)),y=Math.round(y0+r*Math.sin(a*Math.PI/6));if(!overlaps(x,y,n,n.id)){S.pos[n.id]=[x,y];return}}S.pos[n.id]=[x0,y0]}
-function arrange(){const{N}=graph(),ok=new Set(N.map(n=>n.id)),P={},L=r=>S.nodes.filter(n=>n.role===r&&ok.has(n.id));
- const col=(arr,x,cy,gap=125)=>arr.forEach((n,i)=>P[n.id]=[x,Math.round(cy+(i-(arr.length-1)/2)*gap)]);
- const row=(arr,cx,y,gap=245)=>arr.forEach((n,i)=>P[n.id]=[Math.round(cx+(i-(arr.length-1)/2)*gap),y]);
- const t=L('target')[0];if(t)P[t.id]=[0,0];
- const bf=L('before'),af=L('after'),bt=L('between');
- col(bf,-370,0);
- const right=[...af];col(right,370,0);
- af.forEach(a=>{bt.filter(b=>b.ref===a.id).forEach((b,i)=>P[b.id]=[670,P[a.id][1]+70+i*120])});
- let rb=Math.max(0,...Object.values(P).map(p=>p[1]));bt.filter(b=>!P[b.id]).forEach(b=>P[b.id]=[670,rb+=125]);
- const hy=Math.max(280,Math.max(0,...Object.values(P).map(p=>p[1]))+170);
- const hs=L('help');row(hs,-60,hy,280);
- hs.forEach(h=>{const bs=L('barrier').filter(b=>b.ref===h.id);bs.forEach((b,i)=>P[b.id]=[P[h.id][0]+(i-(bs.length-1)/2)*230,hy+190+(i%2)*20])});
- L('barrier').filter(b=>!P[b.id]).forEach((b,i)=>P[b.id]=[-370-i*240,hy+190]);
- const o=L('outcome')[0],top=-Math.max(250,bf.length*62+110,af.length*62+110);if(o)P[o.id]=[0,top];
- L('other').forEach((n,i)=>P[n.id]=[(i%2?1:-1)*(300+Math.floor(i/2)*245),top]);
- N.forEach(n=>{if(!P[n.id])P[n.id]=[0,top-150]});
- for(let it=0;it<40;it++)for(let i=0;i<N.length;i++)for(let j=i+1;j<N.length;j++){const a=P[N[i].id],b=P[N[j].id],A=box(N[i]),B=box(N[j]),ox=(A.w+B.w)/2+28-Math.abs(a[0]-b[0]),oy=(A.h+B.h)/2+22-Math.abs(a[1]-b[1]);if(ox>0&&oy>0){if(ox<oy){const s=a[0]<b[0]?-1:1;a[0]+=s*ox/2;b[0]-=s*ox/2}else{const s=a[1]<b[1]?-1:1;a[1]+=s*oy/2;b[1]-=s*oy/2}}}
- S.pos={};N.forEach(n=>S.pos[n.id]=P[n.id].map(Math.round))}
+function arrange(){const g=graph(),N=g.N;if(!N.length)return;const P={},byId={};N.forEach(n=>byId[n.id]=n);
+ const t=target(),tid=t&&g.ok[t.id]?t.id:N[0].id;P[tid]=[0,0];
+ const free=(x,y,n)=>{const b=box(n);return!Object.keys(P).some(id=>{const[mx,my]=P[id],c=box(byId[id]);return Math.abs(mx-x)<(b.w+c.w)/2+26&&Math.abs(my-y)<(b.h+c.h)/2+22})};
+ const spot=(x0,y0,n,dx,dy)=>{for(let r=0;r<1600;r+=35)for(let a=0;a<16;a++){const ang=Math.atan2(dy,dx)+(a%2?1:-1)*Math.ceil(a/2)*Math.PI/8,x=x0+r*1.4*Math.cos(ang),y=y0+r*Math.sin(ang);if(free(x,y,n))return[Math.round(x),Math.round(y)]}return[x0,y0]};
+ /* pick the clearest loops: through the main problem, short, strong, not sharing nodes */
+ const cs=cycles(N,g.E).map(c=>({...c,sc:(c.nodes.includes(tid)?10:0)+(c.sign>0?3:0)+c.str+({2:0,3:2.5,4:2}[c.nodes.length]||-1)})).sort((a,b)=>b.sc-a.sc);
+ const used=new Set(),pick=[];
+ for(const c of cs){const others=c.nodes.filter(id=>id!==tid),ov=others.filter(id=>used.has(id)).length;if(ov===0||(ov===1&&others.length>=3)){pick.push(c);others.forEach(id=>used.add(id))}if(pick.length>=4)break}
+ const petals=pick.filter(c=>c.nodes.includes(tid)),rest=pick.filter(c=>!c.nodes.includes(tid)),m=petals.length;
+ const ring=(c,start,theta,dist)=>{const i0=c.nodes.indexOf(start),seq=c.nodes.slice(i0).concat(c.nodes.slice(0,i0)),k=seq.length,r=k===2?160:Math.max(170,150/Math.sin(Math.PI/k)),S0=P[start];
+  const cx=S0[0]+1.4*(dist||r)*Math.cos(theta),cy=S0[1]+(dist||r)*Math.sin(theta);
+  seq.forEach((id,j)=>{if(P[id])return;const ph=theta+Math.PI+j*2*Math.PI/k,x=cx+1.4*r*Math.cos(ph),y=cy+r*Math.sin(ph);P[id]=free(x,y,byId[id])?[Math.round(x),Math.round(y)]:spot(x,y,byId[id],x-S0[0],y-S0[1])})};
+ petals.forEach((c,i)=>ring(c,tid,m===1?0:i*2*Math.PI/m+(m===2?0:Math.PI/6)));
+ rest.forEach((c,i)=>{const anchor=c.nodes.find(id=>P[id]);if(anchor){const[ax,ay]=P[anchor];ring(c,anchor,Math.atan2(ay,ax)||i,0)}else{const ang=Math.PI/2+i*1.3,x=Math.cos(ang)*700,y=Math.sin(ang)*450;const first=c.nodes[0];P[first]=spot(x,y,byId[first],x,y);ring(c,first,ang,0)}});
+ /* everything else sits next to whatever it connects to most */
+ const o=outcome();if(o&&g.ok[o.id]&&!P[o.id]){const top=Math.min(...Object.values(P).map(p=>p[1]))-170;P[o.id]=spot(0,top,o,0,-1)}
+ /* everything else goes on an outer ring, beside what it connects to most */
+ const left=N.filter(n=>!P[n.id]);if(left.length){const pts=Object.values(P),R=Math.max(330,...pts.map(p=>Math.hypot(p[0]/1.4,p[1])))+150;
+  const want=left.map(n=>{const nb=g.E.filter(e=>e.f===n.id||e.t===n.id).map(e=>e.f===n.id?e.t:e.f).filter(id=>P[id]&&id!==tid);const ax=nb.reduce((s,id)=>s+P[id][0],0),ay=nb.reduce((s,id)=>s+P[id][1],0);return{n,a:nb.length?Math.atan2(ay,ax/1.4):Math.PI/2}}).sort((p,q)=>p.a-q.a);
+  const minGap=2*Math.PI/Math.max(want.length,7);for(let k=1;k<want.length;k++)if(want[k].a-want[k-1].a<minGap)want[k].a=want[k-1].a+minGap;
+  want.forEach(({n,a})=>{const x=1.4*R*Math.cos(a),y=R*Math.sin(a);P[n.id]=free(x,y,n)?[Math.round(x),Math.round(y)]:spot(x,y,n,x,y)})}
+ S.pos={};N.forEach(n=>S.pos[n.id]=P[n.id]);UI.loop=null}
 function viewFor(N){if(!N.length)return[0,0,1000,660];let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;N.forEach(n=>{const{w,h}=box(n),[x,y]=S.pos[n.id];x0=Math.min(x0,x-w/2);y0=Math.min(y0,y-h/2);x1=Math.max(x1,x+w/2);y1=Math.max(y1,y+h/2)});
  const w=Math.max(900,x1-x0+120),h=Math.max(600,y1-y0+150);return[Math.round((x0+x1)/2-w/2),Math.round((y0+y1)/2-h/2+25),Math.round(w),Math.round(h)]}
 function clip(cx,cy,hw,hh,tx,ty){const dx=tx-cx,dy=ty-cy;if(!dx&&!dy)return[cx,cy];const s=Math.min(hw/Math.abs(dx||1e-9),hh/Math.abs(dy||1e-9));return s>=1?[cx,cy]:[cx+dx*s,cy+dy*s]}
 let G;
 function drawMap(){G=graph();G.N.forEach(n=>{if(!S.pos[n.id])place(n)});const svg=$('#map'),byId={};G.N.forEach(n=>byId[n.id]=n);const P=S.pos;
  if(!drag)svg.setAttribute('viewBox',viewFor(G.N).join(' '));
- const hi=UI.sel?new Set([UI.sel,...G.E.filter(e=>e.f===UI.sel||e.t===UI.sel).flatMap(e=>[e.f,e.t])]):null;
+ G.cs=cycles(G.N,G.E);if(UI.loop!=null&&!G.cs[UI.loop])UI.loop=null;const LP=UI.loop!=null?G.cs[UI.loop]:null,LK=LP?new Set(LP.edges.map(e=>e.k)):null;
+ const hi=LP?new Set(LP.nodes):UI.sel?new Set([UI.sel,...G.E.filter(e=>e.f===UI.sel||e.t===UI.sel).flatMap(e=>[e.f,e.t])]):null;
  const defs=`<defs>${['p','n'].map(k=>`<marker id="m${k}" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="13" markerHeight="13" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--${k==='p'?'pos':'neg'})"/></marker>`).join('')}</defs>`;
  const eh=G.E.map(e=>{const a=byId[e.f],b=byId[e.t],[ax,ay]=P[e.f],[bx,by]=P[e.t],A=box(a),B=box(b);const rev=G.E.some(x=>x.f===e.t&&x.t===e.f);
   let cx=(ax+bx)/2,cy=(ay+by)/2;if(rev){const dx=bx-ax,dy=by-ay,l=Math.hypot(dx,dy)||1;cx+=-dy/l*46;cy+=dx/l*46}
-  const[sx,sy]=clip(ax,ay,A.w/2+3,A.h/2+3,cx,cy),[ex,ey]=clip(bx,by,B.w/2+7,B.h/2+7,cx,cy),lx=.25*sx+.5*cx+.25*ex,ly=.25*sy+.5*cy+.25*ey,d=`M${sx},${sy} Q${cx},${cy} ${ex},${ey}`,k=e.w>0?'pos':'neg',dim=hi&&!(e.f===UI.sel||e.t===UI.sel);
-  return`<g class="edge ${k}${UI.selE===e.k?' sel':''}${dim?' dim':''}" data-k="${e.k}"><path class="v" d="${d}" stroke-width="${(1.8+Math.abs(e.w)*.4).toFixed(1)}" marker-end="url(#m${k[0]})"/><path class="hit" d="${d}"/><rect x="${lx-21}" y="${ly-13}" width="42" height="26" rx="13"/><text x="${lx}" y="${ly+5}">${e.w>0?'↑':'↓'} ${Math.abs(e.w)}</text></g>`}).join('');
+  const[sx,sy]=clip(ax,ay,A.w/2+3,A.h/2+3,cx,cy),[ex,ey]=clip(bx,by,B.w/2+7,B.h/2+7,cx,cy),lx=.25*sx+.5*cx+.25*ex,ly=.25*sy+.5*cy+.25*ey,d=`M${sx},${sy} Q${cx},${cy} ${ex},${ey}`,k=e.w>0?'pos':'neg',inL=LK&&LK.has(e.k),dim=LP?!inL:hi&&!(e.f===UI.sel||e.t===UI.sel);
+  return`<g class="edge ${k}${UI.selE===e.k?' sel':''}${dim?' dim':''}" data-k="${e.k}"><path class="v" d="${d}" stroke-width="${(1.8+Math.abs(e.w)*.4+(inL?3:0)).toFixed(1)}" marker-end="url(#m${k[0]})"/><path class="hit" d="${d}"/><rect x="${lx-21}" y="${ly-13}" width="42" height="26" rx="13"/><text x="${lx}" y="${ly+5}">${e.w>0?'↑':'↓'} ${Math.abs(e.w)}</text></g>`}).join('');
  const nh=G.N.map(n=>{const{L,w,h}=box(n),[x,y]=P[n.id],o=n.role==='outcome',t=n.role==='target';
   return`<g class="node ${o?'t-outcome':'cat'}${t?' tgt':''}${UI.sel===n.id?' sel':''}${hi&&!hi.has(n.id)?' dim':''}" style="--c:${CC[n.cat]||'#9a9a9a'}" data-n="${n.id}" transform="translate(${x-w/2},${y-h/2})"><rect width="${w}" height="${h}" rx="16"/>${o?'':`<text class="tag" x="${w/2}" y="20" text-anchor="middle">${esc(catName(n.cat)||'?')}</text>`}<text>${L.map((l,i)=>`<tspan x="${w/2}" y="${(o?28:42)+i*20}" text-anchor="middle">${esc(l)}</tspan>`).join('')}</text></g>`}).join('');
- svg.innerHTML=defs+'<g>'+eh+'</g><g>'+nh+'</g>';
+ svg.innerHTML=defs+'<g>'+eh+'</g><g>'+nh+'</g>';loopBar();
  $('#empty').style.display=G.N.length?'none':'grid';$('#eh').textContent='Your map shows up here';$('#ep').textContent='It fills in as you answer.'}
+function loopBar(){const n=G.cs.length,el=$('#loopbar'),cap=$('#loopcap');
+ el.innerHTML=n?`<button data-act="loopprev" aria-label="Previous loop">‹</button><button data-act="loopshow" class="${UI.loop!=null?'on':''}">${UI.loop==null?`Show loops (${n})`:`Loop ${UI.loop+1} of ${n}`}</button><button data-act="loopnext" aria-label="Next loop">›</button>`:'';
+ const c=UI.loop!=null&&G.cs[UI.loop];cap.style.display=c?'block':'none';if(c)cap.innerHTML=`<b>${esc(T(...loopKind(c)))}</b>${c.nodes.map(id=>esc(lbl(id))).join(' → ')} → ${esc(lbl(c.nodes[0]))}<button class="link" data-act="loopshow">Show everything</button>`}
 function legend(){$('#legend').innerHTML=Object.keys(CATS).map(k=>`<span><i style="border-color:${CC[k]};background:color-mix(in srgb,${CC[k]} 25%,transparent)"></i>${esc(catName(k))}</span>`).join('')+`<span><i class="ln"></i>${T('increases','makes it grow')}</span><span><i class="ln d"></i>${T('decreases','makes it shrink')}</span>`}
 function catChips(id,cur){return`<div class="chips">${Object.keys(CATS).map(k=>`<button data-act="cat" data-id="${id}" data-v="${k}" class="${cur===k?'on':''}" style="--c:${CC[k]}">${esc(catName(k))}</button>`).join('')}</div>`}
 function catLine(n){if(!n.label.trim()||n.role==='outcome')return'';
@@ -361,7 +374,7 @@ ${others.map(n=>{if(n.label.trim())UI.links[n.id]=UI.links[n.id]??true;return ca
 ${others.length?`<p class="hint">${T('Open Links on each one to connect it.','Open Links to connect it to the rest.')}</p>`:''}`}
 function s5(){const g=graph(),cs=cycles(g.N,g.E),lv=leverage(),opts=g.N.filter(n=>n.role!=='outcome');
  return`<h2>Where do you want to start?</h2>
-${cs.length?`<div class="box"><div class="lbl">${T('Loops on the map','Loops on your map')}</div>${cs.slice(0,8).map(c=>`<div class="loop"><b>${esc(T(...loopKind(c)))}</b>${c.nodes.map(id=>esc(lbl(id))).join(' → ')} → ${esc(lbl(c.nodes[0]))}</div>`).join('')}</div>`:''}
+${cs.length?`<div class="box"><div class="lbl">${T('Loops on the map','Loops on your map')}</div><p class="hint">Tap one to see it on the map.</p>${cs.slice(0,8).map((c,i)=>`<div class="loop" data-act="showloop" data-i="${i}" role="button" tabindex="0" style="cursor:pointer"><b>${esc(T(...loopKind(c)))}</b>${c.nodes.map(id=>esc(lbl(id))).join(' → ')} → ${esc(lbl(c.nodes[0]))}</div>`).join('')}</div>`:''}
 ${lv.length?`<div class="box"><div class="lbl">${T('Places to push','Places to push')}</div>${lv.map(x=>`<p class="why">${x.why}</p>`).join('')}</div>`:''}
 ${opts.length?`<div class="box"><div class="lbl">${T('Pick one to work on first','Pick one to start with')}</div><div class="chips">${opts.map(n=>`<button data-act="focus" data-v="${n.id}" class="${S.plan.focus===n.id?'on':''}">${esc(n.label)}</button>`).join('')}</div></div>`:''}
 <div class="box"><label class="lbl">One small step for this week<input type="text" data-b="plan.step" value="${esc(S.plan.step)}" style="margin-top:6px"></label>
@@ -467,7 +480,7 @@ document.addEventListener('input',e=>{const t=e.target;const start=()=>{if(!UI.t
 document.addEventListener('change',e=>{UI.typing=false;if(e.target.id==='ff'&&e.target.files[0])loadFolderFile(e.target.files[0])});
 document.addEventListener('keydown',e=>{const f=/INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!f){e.preventDefault();undo()}
- if(e.key==='Escape'){closeModal();UI.sel=UI.selE=null;drawMap();renderInsp()}
+ if(e.key==='Escape'){closeModal();UI.sel=UI.selE=null;UI.loop=null;drawMap();renderInsp()}
  if(e.key==='Enter'&&e.target.matches('#panel input[type=text]'))e.target.blur()});
 $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b)act(b.dataset.act,b.dataset,b)});
@@ -487,6 +500,10 @@ function act(a,d,b){switch(a){
  case'focus':commit(()=>S.plan.focus=S.plan.focus===d.v?'':d.v);break;
  case'example':commit(example);break;
  case'arrange':commit(arrange);break;
+ case'loopshow':UI.loop=UI.loop==null?0:null;UI.sel=UI.selE=null;drawMap();renderInsp();break;
+ case'loopnext':{const n=(G.cs||[]).length;if(n){UI.loop=UI.loop==null?0:(UI.loop+1)%n;drawMap()}break}
+ case'loopprev':{const n=(G.cs||[]).length;if(n){UI.loop=UI.loop==null?n-1:(UI.loop-1+n)%n;drawMap()}break}
+ case'showloop':UI.loop=+d.i;UI.sel=UI.selE=null;drawMap();renderInsp();break;
  case'summary':summary();break;
  case'copysum':copy(summaryText(),'Summary copied');break;
  case'close':closeModal();break;
@@ -515,7 +532,7 @@ svg.addEventListener('pointerdown',e=>{const g=e.target.closest('[data-n]'),he=e
  else if(he){UI.selE=he.dataset.k;UI.sel=null;drawMap();renderInsp()}
  else if(UI.sel||UI.selE){UI.sel=UI.selE=null;drawMap();renderInsp()}});
 svg.addEventListener('pointermove',e=>{if(!drag)return;if(!drag.moved&&Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)<5)return;drag.moved=true;const p=pt(e);S.pos[drag.id]=[Math.round(p.x-drag.dx),Math.round(p.y-drag.dy)];drawMap()});
-svg.addEventListener('pointerup',()=>{if(!drag)return;const d=drag;drag=null;if(d.moved){hist.push(d.snap);save();drawMap();return}UI.sel=d.id;UI.selE=null;drawMap();renderInsp()});
+svg.addEventListener('pointerup',()=>{if(!drag)return;const d=drag;drag=null;if(d.moved){hist.push(d.snap);save();drawMap();return}UI.sel=d.id;UI.selE=null;UI.loop=null;drawMap();renderInsp()});
 
 const hh=()=>document.documentElement.style.setProperty('--hh',document.querySelector('header').offsetHeight+'px');hh();new ResizeObserver(hh).observe(document.querySelector('header'));
 D=localSpeech();$('#speak').hidden=false;
