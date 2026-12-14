@@ -47,6 +47,7 @@ header button:hover{background:rgba(255,255,255,.1)}
     <button data-act="undo">Undo</button>
     <button data-act="save">Save</button>
     <button data-act="saved">Folders</button>
+    <button data-act="track">Track</button>
     <button data-act="clear" id="clearbtn">Clear</button>
     <button data-act="summary">Summary</button>
   </div>
@@ -116,6 +117,14 @@ details.links{display:grid;gap:6px}
 .pill.up{color:var(--pos);border-color:var(--pos)}.pill.down{color:var(--neg);border-color:var(--neg)}
 .cred{font-size:13px;color:var(--mut);margin:8px 0 0;line-height:1.45}
 header .sub{font-size:13px;opacity:.8;margin-top:2px}
+.trow{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.trow input{margin-top:6px;width:100%;font-size:16px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.tchart{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px}.tchart .ax{font:12px "Nunito Sans",sans-serif;fill:var(--mut)}
+.tkey{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;padding:4px 8px}.tkey span{display:inline-flex;align-items:center;gap:6px}.tkey i{width:14px;height:6px;border-radius:3px}
+.tt{width:100%;border-collapse:collapse;font-size:15px}.tt th,.tt td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}
+.tn{width:64px;font-size:16px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--card);text-align:center}
+.yn3{display:flex;gap:4px}.yn3 button{min-height:38px;padding:4px 10px;font-size:14px}.yn3 button.on{background:var(--band);color:var(--bandink);border-color:var(--band)}
+.sumt{margin-top:8px}.upc{color:var(--pos)}.dnc{color:var(--neg)}
+.dlg .fh button{min-width:44px}
 .priv{font-size:14px;color:var(--mut);margin:0}
 @media(max-width:860px){main{grid-template-columns:minmax(0,1fr);height:auto}#panel{border-right:0;order:2}#mapwrap{order:1;height:58vh;min-height:380px}}
 </style>
@@ -532,8 +541,40 @@ function folders(msg){const fs=Object.entries(store.folders).sort((a,b)=>a[1].na
  <div class="box"><label class="lbl">Open a downloaded folder file<input type="file" id="ff" accept=".json,application/json" style="margin-top:6px"></label></div>
  <p class="priv">Folders live only in this browser tab and are erased when it closes. To keep one, use <b>Download folder</b> and store the file somewhere secure, such as your agency’s approved drive. Open it here next session.</p>
  <div class="row"><button data-act="new">New blank map</button><button data-act="wipe">${UI.wipe?'Tap again to erase everything':'Erase everything in this tab'}</button></div>`)}
-function download(fid){const f=store.folders[fid];const blob=new Blob([JSON.stringify({plan_folder:1,name:f.name,maps:f.maps},null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=('LENS '+f.name).replace(/[^\w .-]+/g,'').trim()+'.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);toast('Folder downloaded')}
-function loadFolderFile(file){const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!d.plan_folder||!d.maps)throw 0;const ex=Object.keys(store.folders).find(k=>store.folders[k].name===d.name);const id=ex||mkFolder(d.name||'Imported');Object.assign(store.folders[id].maps,d.maps);save();folders();toast(`Opened ${d.name}`)}catch(e){toast('That isn’t a LENS folder file')}};r.readAsText(file)}
+function download(fid){const f=store.folders[fid];const blob=new Blob([JSON.stringify({plan_folder:1,name:f.name,maps:f.maps,track:f.track||null},null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=('LENS '+f.name).replace(/[^\w .-]+/g,'').trim()+'.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);toast('Folder downloaded')}
+function loadFolderFile(file){const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!d.plan_folder||!d.maps)throw 0;const ex=Object.keys(store.folders).find(k=>store.folders[k].name===d.name);const id=ex||mkFolder(d.name||'Imported');Object.assign(store.folders[id].maps,d.maps);if(d.track){const tf=store.folders[id];tf.track=tf.track||{days:{},admit:'',step:''};Object.assign(tf.track.days,d.track.days||{});tf.track.admit=tf.track.admit||d.track.admit||'';tf.track.step=tf.track.step||d.track.step||''}save();folders();toast(`Opened ${d.name}`)}catch(e){toast('That isn’t a LENS folder file')}};r.readAsText(file)}
+/* ---------- Track: daily Open / Present / Engaged + step, per client folder ---------- */
+const TK=[['open','Open','#9b4fb5'],['present','Present','#e07a1f'],['engaged','Engaged','#2e9e5b']];
+const addDays=(d,n)=>{const x=new Date(d+'T12:00:00');x.setDate(x.getDate()+n);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0')};
+const monday=d=>{const x=new Date(d+'T12:00:00'),k=(x.getDay()+6)%7;return addDays(d,-k)};
+function trackFolder(){const f=store.folders[S.meta.folder];if(!f)return null;f.track=f.track||{days:{},admit:'',step:''};return f}
+function trackView(){const f=trackFolder();
+ if(!f)return folders('Tracking is kept in a client’s folder. Pick or make a folder first.');
+ const T0=f.track,wk=UI.week||monday(today()),days=[...Array(7)].map((_,i)=>addDays(wk,i)),dn=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+ const row=(d,i)=>{const v=T0.days[d]||{};return`<tr><td><b>${dn[i]}</b> <span class="hint">${d.slice(5).replace('-','/')}</span></td>${TK.map(([k])=>`<td><input type="number" min="0" max="10" inputmode="numeric" class="tn" data-day="${d}" data-k="${k}" value="${v[k]??''}" aria-label="${k} ${d}"></td>`).join('')}<td><div class="yn3">${[['y','Yes'],['p','Partly'],['n','No']].map(([s,l])=>`<button data-act="tstep" data-day="${d}" data-v="${s}" class="${v.step===s?'on':''}">${l}</button>`).join('')}</div></td></tr>`};
+ openModal(`<div class="hd"><h2>Tracking · ${esc(f.name)}</h2><button data-act="close">Close</button></div>
+ <div class="trow"><label class="lbl">Admitted<input type="date" data-tm="admit" value="${esc(T0.admit)}"></label><label class="lbl">Stepped down to IOP<input type="date" data-tm="step" value="${esc(T0.step)}"></label><label class="lbl">Their step<input type="text" value="${esc(S.plan.step||'')}" disabled></label></div>
+ <div id="tchart" class="tchart"></div><div id="tsum"></div>
+ <div class="box"><div class="fh"><button data-act="twk" data-v="-7" aria-label="Previous week">‹</button><b>Week of ${new Date(wk+'T12:00:00').toLocaleDateString([], {month:'short',day:'numeric'})}</b><button data-act="twk" data-v="7" aria-label="Next week">›</button><span class="hint">Copy numbers in from the printed sheet. 0 to 10.</span></div>
+ <div class="scroll"><table class="tt"><thead><tr><th>Day</th>${TK.map(([,l,c])=>`<th style="color:${c}">${l}</th>`).join('')}<th>Did the step?</th></tr></thead><tbody>${days.map(row).join('')}</tbody></table></div></div>
+ <p class="priv">Saved in this folder only. Use Download folder to keep it.</p>`);drawTrack()}
+function drawTrack(){const f=trackFolder(),el=$('#tchart');if(!f||!el)return;const T0=f.track,ds=Object.keys(T0.days).filter(d=>TK.some(([k])=>T0.days[d][k]!=null&&T0.days[d][k]!=='')||T0.days[d].step).sort();
+ if(!ds.length){el.innerHTML=`<p class="hint" style="padding:20px">No entries yet. Fill in a week below and the trend shows up here.</p>`;$('#tsum').innerHTML='';return}
+ const W=Math.max(320,el.clientWidth||700),H=230,pl=34,pr=12,pt=14,pb=46,d0=new Date(ds[0]+'T12:00:00'),d1=new Date(ds[ds.length-1]+'T12:00:00'),span=Math.max(1,(d1-d0)/864e5);
+ const X=d=>pl+((new Date(d+'T12:00:00')-d0)/864e5)/span*(W-pl-pr),Y=v=>pt+(10-v)/10*(H-pt-pb-22);
+ let s=`<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="Open, Present and Engaged over time">`;
+ [0,5,10].forEach(v=>{s+=`<line x1="${pl}" x2="${W-pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${pl-8}" y="${Y(v)+4}" text-anchor="end" class="ax">${v}</text>`});
+ const mk=(d,l)=>{if(!d)return'';const x=X(d);if(x<pl||x>W-pr)return'';return`<line x1="${x}" x2="${x}" y1="${pt}" y2="${H-pb+4}" stroke="var(--mut)" stroke-dasharray="4 4"/><text x="${x+4}" y="${pt+10}" class="ax">${l}</text>`};
+ s+=mk(T0.admit,'Admitted')+mk(T0.step,'IOP');
+ TK.forEach(([k,,c])=>{const pts=ds.filter(d=>T0.days[d][k]!=null&&T0.days[d][k]!=='').map(d=>[X(d),Y(+T0.days[d][k])]);if(!pts.length)return;s+=`<polyline fill="none" stroke="${c}" stroke-width="2.5" points="${pts.map(p=>p.join(',')).join(' ')}"/>`+pts.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="3.5" fill="${c}"/>`).join('')});
+ const by=H-pb+16;ds.forEach(d=>{const st=T0.days[d].step;if(st)s+=`<rect x="${X(d)-4}" y="${by-5}" width="8" height="10" rx="2" fill="${st==='y'?'#1f5f6b':st==='p'?'#d99a12':'#b9b2aa'}"/>`});
+ s+=`<text x="${pl-8}" y="${by+4}" text-anchor="end" class="ax">Step</text><text x="${pl}" y="${H-6}" class="ax">${esc(ds[0].slice(5))}</text><text x="${W-pr}" y="${H-6}" text-anchor="end" class="ax">${esc(ds[ds.length-1].slice(5))}</text></svg>`;
+ s+=`<div class="tkey">${TK.map(([,l,c])=>`<span><i style="background:${c}"></i>${l}</span>`).join('')}<span><i style="background:#1f5f6b"></i>Did step</span><span><i style="background:#d99a12"></i>Partly</span><span><i style="background:#b9b2aa"></i>No</span></div>`;el.innerHTML=s;
+ /* first week vs latest week */
+ const wks={};ds.forEach(d=>(wks[monday(d)]=wks[monday(d)]||[]).push(T0.days[d]));const ks=Object.keys(wks).sort(),avg=(a,k)=>{const v=a.map(x=>x[k]).filter(x=>x!=null&&x!=='').map(Number);return v.length?v.reduce((p,q)=>p+q,0)/v.length:null};
+ const stepPct=a=>{const v=a.filter(x=>x.step);return v.length?Math.round(v.filter(x=>x.step==='y').length/v.length*100+v.filter(x=>x.step==='p').length/v.length*50):null};
+ const A=wks[ks[0]],B=wks[ks[ks.length-1]],cell=(a,b,suf='')=>a==null||b==null?'–':`${suf?Math.round(a):a.toFixed(1)}${suf} → <b>${suf?Math.round(b):b.toFixed(1)}${suf}</b> <span class="${b>a?'upc':b<a?'dnc':''}">${b>a?'▲':b<a?'▼':'•'}</span>`;
+ $('#tsum').innerHTML=ks.length>1?`<table class="tt sumt"><thead><tr><th></th>${TK.map(([,l,c])=>`<th style="color:${c}">${l}</th>`).join('')}<th>Step done</th></tr></thead><tbody><tr><td>First week → latest week</td>${TK.map(([k])=>`<td>${cell(avg(A,k),avg(B,k))}</td>`).join('')}<td>${cell(stepPct(A),stepPct(B),'%')}</td></tr></tbody></table>`:`<p class="hint">After a second week, this shows the change from the first week to the latest.</p>`}
 async function copy(t,m){try{await navigator.clipboard.writeText(t);toast(m)}catch(e){toast('Copy was blocked by the browser')}}
 function wipeScreen(){stopMic();const m=S.meta.mode;S=blank(m);UI.delF=null;hist=[];UI.sel=UI.selE=null;UI.links={};save();render()}
 
@@ -566,7 +607,9 @@ function stopMic(){if(D&&UI.listening)D.stop()}
 function setP(path,val){const k=path.split('.');let o=S;for(let i=0;i<k.length-1;i++)o=o[k[i]];o[k[k.length-1]]=val}
 document.addEventListener('focusin',e=>{if(e.target.matches('#panel input[type=text]'))UI.field=e.target});
 document.addEventListener('toggle',e=>{const d=e.target;if(d.matches&&d.matches('details.links'))UI.links[d.dataset.id]=d.open},true);
-document.addEventListener('input',e=>{const t=e.target;const start=()=>{if(!UI.typing){pushHist();UI.typing=true}};
+document.addEventListener('input',e=>{const t=e.target;if(t.classList.contains('tn')){const f=trackFolder();if(!f)return;let v=t.value===''?'':Math.max(0,Math.min(10,Math.round(+t.value)));const o=f.track.days[t.dataset.day]=f.track.days[t.dataset.day]||{};o[t.dataset.k]=v;save();drawTrack();return}
+ if(t.dataset.tm){const f=trackFolder();if(f){f.track[t.dataset.tm]=t.value;save();drawTrack()}return}
+ const start=()=>{if(!UI.typing){pushHist();UI.typing=true}};
  if(t.dataset.b){start();setP(t.dataset.b,t.value);save();if(t.dataset.b==='meta.name')$('#who').textContent=t.value}
  if(t.dataset.item){start();const n=NODE(t.dataset.item);n.label=t.value;reclass(n);const c=$('#cat-'+n.id);if(c)c.innerHTML=catLine(n);autoLinks();save();drawMap()}
  if(t.id==='i-label'){start();const n=NODE(UI.sel);n.label=t.value;reclass(n);save();drawMap()}
@@ -603,6 +646,9 @@ function act(a,d,b){switch(a){
  case'close':closeModal();break;
  case'save':if(S.meta.folder&&store.folders[S.meta.folder])saveTo(S.meta.folder);else{UI.wipe=false;folders('Pick a folder for this map, or make a new one.')}break;
  case'saved':UI.wipe=false;UI.delF=null;folders();break;
+ case'track':UI.week=null;trackView();break;
+ case'twk':UI.week=addDays(UI.week||monday(today()),+d.v);trackView();break;
+ case'tstep':{const f=trackFolder();const v=f.track.days[d.day]=f.track.days[d.day]||{};v.step=v.step===d.v?'':d.v;save();b.parentElement.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b&&!!v.step));drawTrack();break}
  case'mkfolder':{const id=mkFolder($('#nf').value);folders();break}
  case'saveto':saveTo(d.f);folders();break;
  case'dl':download(d.f);break;
