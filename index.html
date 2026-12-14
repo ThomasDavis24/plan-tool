@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PLAN</title>
-<meta name="claude:search" content="A guided tool for building a PLAN (Perceived Life Analysis Network) with a client: the main problem, what comes before and after it, feedback loops, what helps and what blocks it, and a check for missing EEMM domains. Builds a color-coded network map with arrows that show what increases or decreases what. Adult and teen wording, on-device voice typing, nothing saved beyond the browser tab.">
+<title>LENS</title>
+<meta name="claude:search" content="LENS (Loops, Experiences and Network Structure) is a guided tool for building a perceived causal network with a client: the main problem, what comes before and after it, feedback loops, what helps and what blocks it, and a check for missing EEMM domains. Builds a color-coded network map with arrows that show what increases or decreases what. Adult and teen wording, on-device voice typing, nothing saved beyond the browser tab.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Nunito+Sans:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -35,7 +35,7 @@ header button:hover{background:rgba(255,255,255,.1)}
 #speak.on{background:var(--acc);border-color:var(--acc)}
 </style>
 <header>
-  <h1>PLAN</h1>
+  <div><h1>LENS</h1><div class="sub">Loops, Experiences and Network Structure</div></div>
   <div class="who" id="who"></div>
   <div class="sp"></div>
   <div class="seg" role="group" aria-label="Wording">
@@ -114,6 +114,8 @@ details.links{display:grid;gap:6px}
 .push button.on{background:var(--band);color:var(--bandink);border-color:var(--band)}
 .try span{font-weight:700}.pill{display:inline-block;font:700 13px Outfit,sans-serif;padding:1px 7px;border-radius:999px;border:1.5px solid}
 .pill.up{color:var(--pos);border-color:var(--pos)}.pill.down{color:var(--neg);border-color:var(--neg)}
+.cred{font-size:13px;color:var(--mut);margin:8px 0 0;line-height:1.45}
+header .sub{font-size:13px;opacity:.8;margin-top:2px}
 .priv{font-size:14px;color:var(--mut);margin:0}
 @media(max-width:860px){main{grid-template-columns:minmax(0,1fr);height:auto}#panel{border-right:0;order:2}#mapwrap{order:1;height:58vh;min-height:380px}}
 </style>
@@ -168,7 +170,7 @@ details.links{display:grid;gap:6px}
 #insp .row{display:flex;gap:8px;flex-wrap:wrap}
 </style>
   <section id="mapwrap" aria-label="Map">
-    <svg id="map" class="pmap" viewBox="0 0 1000 680" role="img" aria-label="PLAN network map"></svg>
+    <svg id="map" class="pmap" viewBox="0 0 1000 680" role="img" aria-label="LENS network map"></svg>
     <div class="empty" id="empty"><div><h3 id="eh"></h3><p id="ep"></p></div></div>
     <div class="mt"><div id="loopbar" class="lb"></div><button data-act="arrange">Arrange</button></div>
     <div id="loopcap"></div>
@@ -396,7 +398,7 @@ ${card(t,{noX:true,noLinks:true})}
 <h3>${T('What would they want instead?','What would you want instead?')}</h3>
 ${card(o,{noX:true,noLinks:true})}
 <div class="box"><label class="lbl">${T('Initials','Your name')}<input type="text" data-b="meta.name" value="${esc(S.meta.name)}" style="margin-top:6px"></label></div>
-${t.label?'':`<button data-act="example" style="justify-self:start">See an example</button>`}`}
+${t.label?'':`<button data-act="example" style="justify-self:start">See an example</button>`}<p class="cred">LENS builds on perceived causal network interviews (Klintwall and colleagues; Kaariniemi et al., 2025), the Extended Evolutionary Meta-Model (Hayes, Hofmann and colleagues), network theory (Borsboom, 2017) and function-based assessment research (Jeong &amp; Copeland, 2020). It was inspired by Joseph Ciarrochi’s PLAN tool and is not affiliated with it.</p>`}
 function s1(){return`<h2>What happens around it?</h2>
 <p class="lead">${T(`Think of the last time ${TN()} happened.`,`Think about the last time ${TN()} happened.`)}</p>
 <h3>${T('What was happening right before?','What was going on right before?')}</h3>
@@ -441,7 +443,7 @@ ${opts.length?`<div class="box"><div class="lbl">${T('Pick one to work on first'
 <div class="box"><label class="lbl">One small step for this week<input type="text" data-b="plan.step" value="${esc(S.plan.step)}" style="margin-top:6px"></label>
 <label class="lbl">How will ${T('we','you')} know it helped?<input type="text" data-b="plan.measure" value="${esc(S.plan.measure)}" style="margin-top:6px"></label></div>
 <button class="pri" data-act="summary" style="justify-self:start">Summary</button>
-<p class="priv">Nothing leaves this tab. Saved maps are erased when the tab closes, or sooner with Clear.</p>`}
+<p class="priv">Nothing leaves this tab. Saved maps are erased when the tab closes, or sooner with Clear.</p><p class="cred">LENS builds on perceived causal network interviews (Klintwall and colleagues; Kaariniemi et al., 2025), the Extended Evolutionary Meta-Model (Hayes, Hofmann and colleagues), network theory (Borsboom, 2017) and function-based assessment research (Jeong &amp; Copeland, 2020). It was inspired by Joseph Ciarrochi’s PLAN tool and is not affiliated with it.</p>`}
 const SF=[s0,s1,s2,s3,s4,s5];
 function prep(){ensure('target');ensure('outcome');if(S.step===1){ensure('before');ensure('after')}if(S.step===3)ensure('help')}
 function renderPanel(){const p=$('#panel'),same=renderPanel.k===S.step,sc=p.scrollTop;renderPanel.k=S.step;const g=graph();
@@ -468,14 +470,14 @@ const RN={target:['Main problem','Main thing'],outcome:['Wants instead','What I 
 function sumData(){const g=graph(),Cc=curated(),cs=[...Cc.stuck,...Cc.flex,...Cc.tip],groups=Object.keys(RN).map(r=>[T(...RN[r]),g.N.filter(n=>n.role===r).map(withCat)]).filter(x=>x[1].length);return{g,cs,groups,lv:leverage()}}
 function summary(){const s=sumData(),svg=$('#map').cloneNode(true);svg.removeAttribute('id');svg.querySelectorAll('.hit').forEach(e=>e.remove());svg.querySelectorAll('.sel,.dim').forEach(e=>e.classList.remove('sel','dim'));
  const sec=(h,b)=>b?`<section><h3>${h}</h3>${b}</section>`:'',ul=a=>a.length?`<ul>${a.map(x=>`<li>${x}</li>`).join('')}</ul>`:'';
- openModal(`<div class="hd"><h2>${T('PLAN summary','My PLAN')}</h2><div style="display:flex;gap:8px"><button class="pri" data-act="copysum">Copy as text</button><button data-act="close">Close</button></div></div>
+ openModal(`<div class="hd"><h2>${T('LENS summary','My LENS map')}</h2><div style="display:flex;gap:8px"><button class="pri" data-act="copysum">Copy as text</button><button data-act="close">Close</button></div></div>
  <div class="sum"><p class="hint">${esc([S.meta.name,S.meta.date].filter(Boolean).join(' · '))}</p>
  ${s.g.N.length?`<section>${svg.outerHTML}</section>`:''}
  ${s.groups.map(([h,a])=>sec(esc(h),ul(a.map(esc)))).join('')}
  ${sec('Loops',ul(s.cs.slice(0,8).map(c=>`<b>${esc(T(...loopKind(c)))}</b>: ${esc(c.nodes.map(lbl).join(' → ')+' → '+lbl(c.nodes[0]))}`)))}
  ${sec(T('Places to push','Places to push'),ul(s.lv.map(x=>`<b>${x.head}</b>: ${x.html.replace(/<br>/g,' ')}${x.try?` <i>Idea: ${esc(x.try)}</i>`:''}`)))}
  ${sec('Where to start',(S.plan.focus||S.plan.step||S.plan.measure)?`<p>${has(S.plan.focus)?`<b>${esc(lbl(S.plan.focus))}</b><br>`:''}${S.plan.step?`Small step: ${esc(S.plan.step)}<br>`:''}${S.plan.measure?`How we’ll know: ${esc(S.plan.measure)}`:''}</p>`:'')}</div>`)}
-function summaryText(){const s=sumData(),L=['PLAN'+(S.meta.name?' · '+S.meta.name:'')+' · '+S.meta.date];const strip=x=>x.replace(/<[^>]+>/g,'').replace(/&[a-z#0-9]+;/g,m=>({'&amp;':'&','&lt;':'<','&gt;':'>','&quot;':'"','&#39;':"'"})[m]||m);
+function summaryText(){const s=sumData(),L=['LENS'+(S.meta.name?' · '+S.meta.name:'')+' · '+S.meta.date];const strip=x=>x.replace(/<[^>]+>/g,'').replace(/&[a-z#0-9]+;/g,m=>({'&amp;':'&','&lt;':'<','&gt;':'>','&quot;':'"','&#39;':"'"})[m]||m);
  s.groups.forEach(([h,a])=>{L.push('',h+':');a.forEach(x=>L.push('  • '+x))});
  if(s.cs.length){L.push('','Loops:');s.cs.slice(0,8).forEach(c=>L.push('  • '+T(...loopKind(c))+': '+c.nodes.map(lbl).join(' → ')+' → '+lbl(c.nodes[0])))}
  if(s.lv.length){L.push('','Places to push:');s.lv.forEach(x=>L.push('  • '+x.txt))}
@@ -499,8 +501,8 @@ function folders(msg){const fs=Object.entries(store.folders).sort((a,b)=>a[1].na
  <div class="box"><label class="lbl">Open a downloaded folder file<input type="file" id="ff" accept=".json,application/json" style="margin-top:6px"></label></div>
  <p class="priv">Folders live only in this browser tab and are erased when it closes. To keep one, use <b>Download folder</b> and store the file somewhere secure, such as your agency’s approved drive. Open it here next session.</p>
  <div class="row"><button data-act="new">New blank map</button><button data-act="wipe">${UI.wipe?'Tap again to erase everything':'Erase everything in this tab'}</button></div>`)}
-function download(fid){const f=store.folders[fid];const blob=new Blob([JSON.stringify({plan_folder:1,name:f.name,maps:f.maps},null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=('PLAN '+f.name).replace(/[^\w .-]+/g,'').trim()+'.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);toast('Folder downloaded')}
-function loadFolderFile(file){const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!d.plan_folder||!d.maps)throw 0;const ex=Object.keys(store.folders).find(k=>store.folders[k].name===d.name);const id=ex||mkFolder(d.name||'Imported');Object.assign(store.folders[id].maps,d.maps);save();folders();toast(`Opened ${d.name}`)}catch(e){toast('That isn’t a PLAN folder file')}};r.readAsText(file)}
+function download(fid){const f=store.folders[fid];const blob=new Blob([JSON.stringify({plan_folder:1,name:f.name,maps:f.maps},null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=('LENS '+f.name).replace(/[^\w .-]+/g,'').trim()+'.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);toast('Folder downloaded')}
+function loadFolderFile(file){const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!d.plan_folder||!d.maps)throw 0;const ex=Object.keys(store.folders).find(k=>store.folders[k].name===d.name);const id=ex||mkFolder(d.name||'Imported');Object.assign(store.folders[id].maps,d.maps);save();folders();toast(`Opened ${d.name}`)}catch(e){toast('That isn’t a LENS folder file')}};r.readAsText(file)}
 async function copy(t,m){try{await navigator.clipboard.writeText(t);toast(m)}catch(e){toast('Copy was blocked by the browser')}}
 function wipeScreen(){stopMic();const m=S.meta.mode;S=blank(m);UI.delF=null;hist=[];UI.sel=UI.selE=null;UI.links={};save();render()}
 
