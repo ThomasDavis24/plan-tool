@@ -141,10 +141,14 @@ main{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);height:cal
 .saved{display:grid;gap:6px}
 .saved .it{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
 .saved .it span{flex:1 1 160px}
+.vs{}
+#vstat{position:fixed;left:50%;top:84px;transform:translateX(-50%);background:var(--card);border:2px solid var(--band);color:var(--ink);padding:10px 16px;border-radius:12px;z-index:15;display:none;max-width:min(560px,92vw);font-size:15px;box-shadow:0 8px 24px rgba(0,0,0,.12)}
+#vstat.err{border-color:var(--neg)}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--band);color:var(--bandink);padding:10px 18px;border-radius:12px;z-index:20;display:none;max-width:90vw}
 </style>
 <div id="modal" role="dialog" aria-modal="true"><div class="dlg" id="dlg"></div></div>
 <div class="toast" id="toast" role="status"></div>
+<div id="vstat" role="status"></div>
 
 <script>
 (()=>{
@@ -186,7 +190,7 @@ function pgTo(has){const t=S.primeHelp.to;return has[t]?t:has.g0?'g0':has.g1?'g1
 function cycles(N,E){const out={};E.forEach(e=>(out[e.f]=out[e.f]||[]).push(e));const ix={};N.forEach((n,i)=>ix[n.id]=i);const res=[];
  for(const n of N){const s=n.id,path=[s],es=[];const dfs=u=>{for(const e of out[u]||[]){const v=e.t;if(v===s)res.push({nodes:[...path],edges:[...es,e]});else if(ix[v]>ix[s]&&!path.includes(v)&&path.length<5){path.push(v);es.push(e);dfs(v);path.pop();es.pop()}}};dfs(s)}
  return res.map(c=>({...c,sign:c.edges.reduce((p,e)=>p*Math.sign(e.w),1)}))}
-function loopKind(c,N){const hurt=c.nodes.some(id=>/^h|^ph/.test(id));if(c.sign<0)return['Balancing loop','Balancing loop'];return hurt?['Vicious loop: evolution gone awry','Stuck loop']:['Virtuous loop','Good loop']}
+function loopKind(c,N){const hurt=c.nodes.some(id=>/^h|^ph/.test(id));if(c.sign<0)return['Balancing loop','Balancing loop'];return hurt?['Keeps the problem going','Keeps you stuck']:['Keeps the good stuff going','Keeps the good stuff going']}
 
 /* ---------- map ---------- */
 function wrap(t,n){const w=String(t).split(/\s+/),L=[];let c='';for(const x of w){if((c+' '+x).trim().length>n&&c){L.push(c);c=x}else c=(c+' '+x).trim()}if(c)L.push(c);if(L.length>3){L.length=3;L[2]=L[2].slice(0,n-1)+'…'}return L}
@@ -205,7 +209,7 @@ function drawMap(){G=graph();P=layout(G.N);const svg=$('#map'),byId={};G.N.forEa
   return`<g class="edge ${k}${UI.selE===e.k?' sel':''}" data-k="${e.k}"><path class="v" d="${d}" stroke-width="${(1.8+Math.abs(e.w)*.4).toFixed(1)}" marker-end="url(#m${k[0]})"/><path class="hit" d="${d}"/><rect x="${lx-19}" y="${ly-13}" width="38" height="26" rx="13"/><text x="${lx}" y="${ly+5}">${e.w>0?'↑':'↓'} ${Math.abs(e.w)}</text></g>`}).join('');
  const nh=G.N.map(n=>{const{L,w,h}=box(n),[x,y]=P[n.id];return`<g class="node t-${n.type}${UI.sel===n.id?' sel':''}" data-n="${n.id}" transform="translate(${x-w/2},${y-h/2})"><rect width="${w}" height="${h}" rx="16"/><text>${L.map((l,i)=>`<tspan x="${w/2}" y="${(n.type==='outcome'?28:24)+i*20}" text-anchor="middle">${esc(l)}</tspan>`).join('')}</text></g>`}).join('');
  svg.innerHTML=defs+bands+'<g>'+eh+'</g><g>'+nh+'</g>';
- $('#empty').style.display=G.N.length?'none':'grid';$('#eh').textContent=T('Start with one outcome','Start with what you want');$('#ep').textContent=T('It will appear here, and the map grows as you go.','It shows up here, and your map grows as you go.')}
+ $('#empty').style.display=G.N.length?'none':'grid';$('#eh').textContent='Your map shows up here';$('#ep').textContent='It fills in as you answer.'}
 function legend(){const c={outcome:'#1f6e66',hurt:'#c4553a',help:'#2f6fa8',prime:'#b08a3a'};
  $('#legend').innerHTML=Object.keys(c).map(k=>`<span><i style="border-color:${c[k]};background:color-mix(in srgb,${c[k]} 25%,transparent)"></i>${esc(T(...TYN[k]))}</span>`).join('')+`<span><i class="ln"></i>${T('increases','makes it grow')}</span><span><i class="ln d"></i>${T('decreases','makes it shrink')}</span>`}
 const PATH={o:'outcome',h0:'hurts.0',h1:'hurts.1',g0:'helps.0',g1:'helps.1',ph:'primeHurt',pg:'primeHelp'};
@@ -221,45 +225,45 @@ function fmtW(w){w=+w;if(!w)return T('No link','No link');const a=Math.abs(w),l=
 /* ---------- steps ---------- */
 const STEPS=[['Outcome','What you want'],['Gets in the way','What gets in the way'],['Helps','What helps'],['What feeds them','What feeds them'],['Loops','Loops'],['Where to start','Where to start']];
 function strength(key,def,sign,q){const v=Math.abs(key in S.edges?S.edges[key]:def)||def;return`<label class="rng"><span class="hint">${q}</span><input type="range" min="1" max="10" value="${v}" data-edge="${key}" data-sign="${sign}"><output>${v}/10</output></label>`}
-function item(path,o,ph){return`<input type="text" data-b="${path}.label" value="${esc(o.label)}" placeholder="${esc(ph)}">`}
+function item(path,o){return`<input type="text" data-b="${path}.label" value="${esc(o.label)}" aria-label="Answer">`}
 const q=s=>'“'+esc(s)+'”';
-function s0(){return`<h2>${T('Start with what matters','What do you want?')}</h2>
-<p class="lead">${T('Think about what brought you here. If things started to shift, what would you most want to have back, or have more of? Say it in your own words.','Think about what’s been hard lately. If things got better, what’s the one thing you’d most want to be different?')}</p>
-<div class="box">${item('outcome',S.outcome,T('e.g. Feel close to my kids again','e.g. Actually enjoy school again'))}</div>
-<div class="box"><label class="lbl">${T('Client initials','Your name')}<input type="text" data-b="meta.name" value="${esc(S.meta.name)}" style="margin-top:6px"></label></div>
-${S.outcome.label?'':`<button data-act="example" style="justify-self:start">${T('See an example','See an example')}</button>`}`}
-function s12(kind){const hurt=kind==='hurts',arr=S[kind],ol=S.outcome.label?q(S.outcome.label):T('what matters to you','what you want');
- return`<h2>${hurt?T('What gets in the way','What gets in the way?'):T('What helps','What helps?')}</h2>
-<p class="lead">${hurt?T(`When you reach toward ${ol}, something pulls you off course. It might be a thought, a habit, a feeling, or something going on around you. What tends to get in the way? Name one or two things.`,`When you go after ${ol}, what gets in the way? It could be a thought, a habit, a feeling, or a person. Name one or two.`):T(`Now think of a time when ${ol} felt a little closer. What was helping then? Name one or two things, even small ones.`,`Think of a time things felt a bit better. What was helping? Small stuff counts.`)}</p>
-${arr.map((o,i)=>`<div class="box">${i?`<div class="lbl">${T('Anything else? (optional)','Anything else? (optional)')}</div>`:''}${item(kind+'.'+i,o,hurt?T(i?'e.g. Poor sleep':'e.g. Snapping when I’m stressed',i?'e.g. Up late on my phone':'e.g. Thinking I’ll fail anyway'):T(i?'e.g. Sunday dinners':'e.g. Walking after work',i?'e.g. Lunch with friends':'e.g. Shooting hoops'))}
-${o.label?strength((hurt?'h':'g')+i+'>o',6,hurt?-1:1,hurt?T(`How much does it pull you away?`,`How much does it get in the way?`):T(`How much does it move you toward it?`,`How much does it help?`)):''}</div>`).join('')}`}
+function s0(){return`<h2>What do you want to be different?</h2>
+<p class="lead">${T('Pick one thing. Write it the way they said it.','Pick one thing. Say it your way.')}</p>
+<div class="box">${item('outcome',S.outcome)}</div>
+<div class="box"><label class="lbl">${T('Initials','Your name')}<input type="text" data-b="meta.name" value="${esc(S.meta.name)}" style="margin-top:6px"></label></div>
+${S.outcome.label?'':`<button data-act="example" style="justify-self:start">See an example</button>`}`}
+function s12(kind){const hurt=kind==='hurts',arr=S[kind],ol=S.outcome.label?q(S.outcome.label):T('that','that');
+ return`<h2>${hurt?'What gets in the way?':'What helps?'}</h2>
+<p class="lead">${hurt?`What makes ${ol} harder? ${T('One or two things.','One or two things.')}`:`What makes ${ol} a little easier, even on a bad ${T('week','day')}?`}</p>
+${arr.map((o,i)=>`<div class="box">${i?`<div class="lbl">Anything else?</div>`:''}${item(kind+'.'+i,o)}
+${o.label?strength((hurt?'h':'g')+i+'>o',6,hurt?-1:1,hurt?'How much does it get in the way?':'How much does it help?'):''}</div>`).join('')}`}
 function s3(){const{has}=graph(),hs=['h0','h1'].filter(x=>has[x]),gs=['g0','g1'].filter(x=>has[x]),lb=id=>getP(PATH[id]).label;
  const pick=(path,ids,cur)=>ids.length>1?`<div class="chips">${ids.map(id=>`<button data-act="to" data-p="${path}" data-v="${id}" class="${cur===id?'on':''}">${esc(lb(id))}</button>`).join('')}</div>`:'';
  const ht=phTo(has),gt=pgTo(has);
- return`<h2>${T('What feeds them','What sets things off?')}</h2>
-<p class="lead">${T('These things rarely come out of nowhere. Something tends to set off what gets in the way, and something makes the helpful things more likely to happen.','Stuff doesn’t come out of nowhere. Something sets off the hard stuff, and something makes the good stuff more likely.')}</p>
-<div class="box">${hs.length?`${pick('primeHurt.to',hs,ht)}<div class="lbl">${T(`What tends to set off ${q(lb(ht))}?`,`What sets off ${q(lb(ht))}?`)}</div>${item('primeHurt',S.primeHurt,T('e.g. Long days with no break','e.g. Group chat drama'))}${S.primeHurt.label?strength('ph',5,1,T('How strongly does it set it off?','How much?')):''}`:`<p class="hint">${T('Add something that gets in the way first.','Add something that gets in the way first.')}</p>`}</div>
-<div class="box">${gs.length?`${pick('primeHelp.to',gs,gt)}<div class="lbl">${T(`What makes ${q(lb(gt))} more likely to happen?`,`What makes ${q(lb(gt))} happen more?`)}</div>${item('primeHelp',S.primeHelp,T('e.g. Shoes by the door','e.g. A friend texts first'))}${S.primeHelp.label?strength('pg',5,1,T('How strongly?','How much?')):''}`:`<p class="hint">${T('Add something that helps first.','Add something that helps first.')}</p>`}</div>`}
+ return`<h2>What sets these off?</h2>
+<p class="lead">${T('Look at what’s on the map. What usually comes right before each one?','What usually happens right before these?')}</p>
+<div class="box">${hs.length?`${pick('primeHurt.to',hs,ht)}<div class="lbl">What usually comes before ${q(lb(ht))}?</div>${item('primeHurt',S.primeHurt)}${S.primeHurt.label?strength('ph',5,1,'How much does it lead to it?'):''}`:`<p class="hint">Add something that gets in the way first.</p>`}</div>
+<div class="box">${gs.length?`${pick('primeHelp.to',gs,gt)}<div class="lbl">What makes ${q(lb(gt))} more likely?</div>${item('primeHelp',S.primeHelp)}${S.primeHelp.label?strength('pg',5,1,'How much does it lead to it?'):''}`:`<p class="hint">Add something that helps first.</p>`}</div>`}
 function loopQs(has){const lb=id=>q(getP(PATH[id]).label),o=lb('o'),Q=[];if(!has.o)return Q;
- ['h0','h1'].forEach(h=>{if(has[h])Q.push([`o>${h}`,-5,T(`On days when ${o} is going well, does ${lb(h)} ease up?`,`When ${o} is going well, does ${lb(h)} get smaller?`)])});
- ['g0','g1'].forEach(g=>{if(has[g])Q.push([`o>${g}`,5,T(`On days when ${o} is going well, does ${lb(g)} come more easily?`,`When ${o} is going well, is ${lb(g)} easier to do?`)])});
- const pt=phTo(has);if(has.ph&&pt)Q.push([`${pt}>ph`,5,T(`Once ${lb(pt)} starts, does it make ${lb('ph')} more likely?`,`Does ${lb(pt)} make ${lb('ph')} happen more?`)]);
- const gt=pgTo(has);if(has.pg&&gt)Q.push([`${gt}>pg`,5,T(`Once ${lb(gt)} happens, does it make ${lb('pg')} more likely?`,`Does ${lb(gt)} make ${lb('pg')} happen more?`)]);
- ['h0','h1'].forEach(h=>['g0','g1'].forEach(g=>{if(has[h]&&has[g])Q.push([`${h}>${g}`,-5,T(`When ${lb(h)} is happening, is ${lb(g)} harder to do?`,`Does ${lb(h)} make ${lb(g)} harder?`)])}));
+ ['h0','h1'].forEach(h=>{if(has[h])Q.push([`o>${h}`,-5,`When ${o} is going better, is there less ${lb(h)}?`])});
+ ['g0','g1'].forEach(g=>{if(has[g])Q.push([`o>${g}`,5,`When ${o} is going better, is ${lb(g)} easier?`])});
+ const pt=phTo(has);if(has.ph&&pt)Q.push([`${pt}>ph`,5,`Does ${lb(pt)} lead to more ${lb('ph')}?`]);
+ const gt=pgTo(has);if(has.pg&&gt)Q.push([`${gt}>pg`,5,`Does ${lb(gt)} lead to more ${lb('pg')}?`]);
+ ['h0','h1'].forEach(h=>['g0','g1'].forEach(g=>{if(has[h]&&has[g])Q.push([`${h}>${g}`,-5,`Does ${lb(h)} make ${lb(g)} harder to do?`])}));
  return Q}
 function s4(){const g=graph(),Q=loopQs(g.has),cs=cycles(g.N,g.E).filter(c=>c.edges.length>1),lb=id=>esc(getP(PATH[id]).label);
- return`<h2>${T('Look for loops','Does it go in circles?')}</h2>
-<p class="lead">${T('Sometimes things feed back on themselves. A stuck pattern can keep itself going, and so can a good one. Notice whether any of these come back around.','Sometimes things go in circles. A bad pattern can keep itself going, and so can a good one. Do any of these come back around?')}</p>
-${Q.length?`<div class="box">${Q.map(([k,d,t])=>{const on=k in S.edges&&S.edges[k];return`<div style="display:grid;gap:6px"><span>${t}</span><div class="yn"><button data-act="yn" data-k="${k}" data-v="${d}" class="${on?'on':''}">Yes</button><button data-act="yn" data-k="${k}" data-v="0" class="${on?'':'on'}">No</button></div></div>`}).join('')}</div>`:`<p class="hint">${T('Fill in the first steps and questions will appear here.','Fill in the first steps to see questions here.')}</p>`}
-${cs.length?`<div class="box"><div class="lbl">${T('Loops on the map','Loops on your map')}</div>${cs.map(c=>`<div class="loop"><b>${esc(T(...loopKind(c)))}</b>${c.nodes.map(lb).join(' → ')} → ${lb(c.nodes[0])}</div>`).join('')}</div>`:''}`}
+ return`<h2>Do any of these keep each other going?</h2>
+<p class="lead">${T('Answer what fits. Skip what doesn’t.','Answer what fits. Skip the rest.')}</p>
+${Q.length?`<div class="box">${Q.map(([k,d,t])=>{const on=k in S.edges&&S.edges[k];return`<div style="display:grid;gap:6px"><span>${t}</span><div class="yn"><button data-act="yn" data-k="${k}" data-v="${d}" class="${on?'on':''}">Yes</button><button data-act="yn" data-k="${k}" data-v="0" class="${on?'':'on'}">No</button></div></div>`}).join('')}</div>`:`<p class="hint">Fill in the earlier steps first.</p>`}
+${cs.length?`<div class="box"><div class="lbl">Loops</div>${cs.map(c=>`<div class="loop"><b>${esc(T(...loopKind(c)))}</b>${c.nodes.map(lb).join(' → ')} → ${lb(c.nodes[0])}</div>`).join('')}</div>`:''}`}
 function s5(){const g=graph(),opts=g.N.filter(n=>n.type!=='outcome');
- return`<h2>${T('Where to begin','Where to start')}</h2>
-<p class="lead">${T('Looking at the whole picture, where could a small change make the biggest difference? Often it’s something that feeds what helps, or a spot inside a stuck loop.','Look at your map. Where could one small change make a difference? Pick one spot.')}</p>
+ return`<h2>Where do you want to start?</h2>
+<p class="lead">${T('Pick one thing on the map to work on first.','Pick one thing to work on first.')}</p>
 ${opts.length?`<div class="box"><div class="chips">${opts.map(n=>`<button data-act="focus" data-v="${n.id}" class="${S.plan.focus===n.id?'on':''}">${esc(n.label)}</button>`).join('')}</div></div>`:''}
-<div class="box"><label class="lbl">${T('What’s one small step this week?','What’s one small thing you could try this week?')}<input type="text" data-b="plan.step" value="${esc(S.plan.step)}" style="margin-top:6px" placeholder="${T('e.g. 10-minute walk after dinner, three days','e.g. Text one friend before bed')}"></label>
-<label class="lbl">${T('How will we know it’s working?','How will you know it’s working?')}<input type="text" data-b="plan.measure" value="${esc(S.plan.measure)}" style="margin-top:6px"></label></div>
-<button class="pri" data-act="summary" style="justify-self:start">${T('See the summary','See my summary')}</button>
-<p class="priv">${T('Nothing leaves this tab. Saved maps are erased when the tab closes, or sooner with Clear. Voice is transcribed on this computer.','Nothing leaves this tab. Closing it or pressing Clear erases everything.')}</p>`}
+<div class="box"><label class="lbl">One small step for this week<input type="text" data-b="plan.step" value="${esc(S.plan.step)}" style="margin-top:6px"></label>
+<label class="lbl">How will ${T('we','you')} know it helped?<input type="text" data-b="plan.measure" value="${esc(S.plan.measure)}" style="margin-top:6px"></label></div>
+<button class="pri" data-act="summary" style="justify-self:start">Summary</button>
+<p class="priv">Nothing leaves this tab. Saved maps are erased when the tab closes, or sooner with Clear.</p>`}
 const SF=[s0,()=>s12('hurts'),()=>s12('helps'),s3,s4,s5];
 function renderPanel(){const p=$('#panel'),same=renderPanel.k===S.step,sc=p.scrollTop;renderPanel.k=S.step;
  const done=[!!S.outcome.label,S.hurts.some(x=>x.label),S.helps.some(x=>x.label),!!(S.primeHurt.label||S.primeHelp.label),Object.keys(S.edges).some(k=>/^o>|>p|^h\d>g/.test(k)&&S.edges[k]),!!S.plan.step];
@@ -309,18 +313,27 @@ function wipeScreen(){stopMic();const m=S.meta.mode;S=blank(m);hist=[];UI.sel=UI
 
 /* ---------- on-device voice (audio never leaves the computer) ---------- */
 let D=null;
-function localSpeech(){const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R||typeof R.available!=='function')return null;
+function localSpeech(){const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R)return null;
  let rec=null,want=false;const o={langs:['en-US'],processLocally:true};
- return{async start(onFinal,onState){let a=await R.available(o);if(a==='unavailable')throw{code:'unavailable'};
-   if(a!=='available'){onState('installing');if(!await R.install(o))throw{code:'unavailable'}}
-   want=true;rec=new R();rec.lang='en-US';rec.processLocally=true;rec.continuous=true;rec.interimResults=false;
-   rec.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal)onFinal(e.results[i][0].transcript)};
-   rec.onerror=e=>{if(/not-allowed|language-not-supported/.test(e.error)){want=false;toast('Voice isn’t available. Typing still works.')}};
-   rec.onend=()=>{if(want){try{rec.start();return}catch(x){}}onState('idle')};rec.start();onState('listening')},
+ return{start(onFinal,onState,onPartial){
+   const go=()=>{want=true;rec=new R();rec.lang='en-US';rec.processLocally=true;rec.continuous=true;rec.interimResults=true;
+    rec.onresult=e=>{let im='';for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal)onFinal(r[0].transcript);else im+=r[0].transcript}onPartial(im)};
+    rec.onerror=e=>{if(e.error==='no-speech'||e.error==='aborted')return;want=false;onState('error',e.error)};
+    rec.onend=()=>{if(want){try{rec.start();return}catch(x){}}onPartial('');onState('idle')};
+    rec.start();onState('listening')};
+   if(typeof R.install!=='function')return Promise.reject({code:'no-local'});
+   onState('installing');
+   return R.install(o).then(ok=>{if(!ok)throw{code:'no-local'};go()})},
   stop(){want=false;if(rec)rec.stop()}}}
-function micState(s){UI.listening=s==='listening';const b=$('#speak');b.classList.toggle('on',s!=='idle');b.textContent=s==='installing'?'Getting voice ready…':s==='listening'?'Stop':'Speak'}
+const VMSG={'no-local':'This browser can’t turn speech into text on the computer itself. Update Chrome (Settings → About Chrome) and try again, or type.','not-allowed':'The microphone is blocked. Click the icon at the left of the address bar, allow the microphone, then try again.','language-not-supported':'Chrome hasn’t finished setting up on-device English yet. Wait a minute and try again.','network':'Chrome tried to use its online speech service. Voice is kept on-device here, so it stopped.','audio-capture':'No microphone was found.'};
+function micState(s,why){UI.listening=s==='listening';const b=$('#speak');b.classList.toggle('on',s==='listening'||s==='installing');
+ b.textContent=s==='installing'?'Getting voice ready…':s==='listening'?'Stop':'Speak';
+ if(s==='listening')vstat(UI.field?'Listening. Your words go into the box you last clicked.':'Listening. Click a box first so your words have somewhere to go.');
+ else if(s==='error')vstat(VMSG[why]||('Voice stopped ('+why+'). Typing still works.'),true);else if(s==='idle')vstat('')}
+function vstat(t,err){const v=$('#vstat');v.textContent=t;v.style.display=t?'block':'none';v.classList.toggle('err',!!err);clearTimeout(vstat.h);if(err)vstat.h=setTimeout(()=>vstat(''),9000)}
 function intoField(text){const el=UI.field&&document.body.contains(UI.field)?UI.field:document.querySelector('#panel input[type=text]');if(!el)return;
  el.value=(el.value.trim()?el.value.trim()+' ':'')+text.trim();el.dispatchEvent(new Event('input',{bubbles:true}));UI.typing=false}
+function partial(t){if(UI.listening&&t)vstat('…'+t)}
 function stopMic(){if(D&&UI.listening)D.stop()}
 
 /* ---------- events ---------- */
@@ -357,7 +370,7 @@ function act(a,d,b){switch(a){
  case'new':commit(()=>{S=blank(S.meta.mode)});closeModal();break;
  case'wipe':if(!UI.wipe){UI.wipe=true;savedList();break}UI.wipe=false;store.saved={};wipeScreen();closeModal();toast('Everything in this tab was erased');break;
  case'clear':{const c=$('#clearbtn');if(!UI.clearArm){UI.clearArm=true;c.textContent='Tap again to clear';clearTimeout(UI.ct);UI.ct=setTimeout(()=>{UI.clearArm=false;c.textContent='Clear'},3500);break}UI.clearArm=false;c.textContent='Clear';wipeScreen();toast('Cleared');break}
- case'speak':if(!D)break;if(UI.listening||b.classList.contains('on')){D.stop();micState('idle')}else D.start(intoField,micState).catch(()=>{micState('idle');toast('Voice isn’t available in this browser. Typing still works.')});break;
+ case'speak':if(!D){vstat(VMSG['no-local'],true);break}if(b.classList.contains('on')){D.stop();micState('idle')}else D.start(intoField,micState,partial).catch(e=>micState('error',(e&&e.code)||'no-local'));break;
  case'idel':{const id=UI.sel;UI.sel=null;commit(()=>{const o=getP(PATH[id]);o.label='';delete S.pos[id]});break}
  case'iedel':{const k=UI.selE;UI.selE=null;commit(()=>S.edges[k]=0);break}
  case'iclose':UI.sel=UI.selE=null;drawMap();renderInsp();break}}
@@ -373,7 +386,7 @@ svg.addEventListener('pointermove',e=>{if(!drag)return;if(!drag.moved&&Math.hypo
 svg.addEventListener('pointerup',()=>{if(!drag)return;const d=drag;drag=null;if(d.moved){hist.push(d.snap);save();return}UI.sel=d.id;UI.selE=null;drawMap();renderInsp()});
 
 const hh=()=>document.documentElement.style.setProperty('--hh',document.querySelector('header').offsetHeight+'px');hh();new ResizeObserver(hh).observe(document.querySelector('header'));
-D=localSpeech();if(D)$('#speak').hidden=false;
+D=localSpeech();$('#speak').hidden=false;
 render();
 })();
 </script>
