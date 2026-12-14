@@ -127,6 +127,9 @@ header .sub{font-size:13px;opacity:.8;margin-top:2px}
 .dlg .fh button{min-width:44px}
 .fbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--soft);border-radius:12px;padding:10px 12px}
 .fbar span{flex:1 1 240px;font-size:14px;color:var(--mut)}.fbar span.err{color:var(--neg)}.fbar button{min-height:40px;font-size:14px}
+.tt th.grp{font-size:13px;color:var(--mut);text-align:center;border-bottom:2px solid var(--line)}
+.tt td.dd{white-space:nowrap}.tt td.worst{background:color-mix(in srgb,var(--neg) 16%,transparent);font-weight:700;color:var(--neg)}
+.dowd summary{cursor:pointer;min-height:36px;display:flex;align-items:center}
 .priv{font-size:14px;color:var(--mut);margin:0}
 @media(max-width:860px){main{grid-template-columns:minmax(0,1fr);height:auto}#panel{border-right:0;order:2}#mapwrap{order:1;height:58vh;min-height:380px}}
 </style>
@@ -193,7 +196,7 @@ header .sub{font-size:13px;opacity:.8;margin-top:2px}
 <style>
 #modal{position:fixed;inset:0;background:rgba(10,20,24,.5);display:none;place-items:center;padding:16px;z-index:10}
 #modal.show{display:grid}
-.dlg{background:var(--bg);border-radius:18px;width:min(820px,100%);max-height:92vh;overflow:auto;padding:22px;display:grid;gap:14px}
+.dlg{background:var(--bg);border-radius:18px;width:min(1080px,100%);max-height:92vh;overflow:auto;padding:22px;display:grid;gap:14px}
 .dlg .hd{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .dlg h2{font-size:28px}
 .sum section{display:grid;gap:4px;padding:12px 0;border-top:1px solid var(--line)}
@@ -564,39 +567,57 @@ function pickClient(){const fs=Object.entries(store.folders).sort((a,b)=>a[1].na
  <div class="row"><button data-act="openfile">Open a client file</button></div><input type="file" id="ff" accept=".json,application/json" hidden>`)}
 function download(fid){const f=store.folders[fid];const blob=new Blob([JSON.stringify({plan_folder:1,name:f.name,maps:f.maps,track:f.track||null},null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=('LENS '+f.name).replace(/[^\w .-]+/g,'').trim()+'.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);toast('Folder downloaded')}
 function loadFolderFile(file){const r=new FileReader();r.onload=()=>{const id=importFolder(r.result);if(id){render();toast(`Opened ${store.folders[id].name}`);if($('#modal').classList.contains('show'))trackView()}};r.readAsText(file)}
-/* ---------- Track: daily Open / Present / Engaged + step, per client folder ---------- */
+/* ---------- Track: daily Open / Present / Engaged + step, plus the morning check-in, per client folder ---------- */
 const TK=[['open','Open','#9b4fb5'],['present','Present','#e07a1f'],['engaged','Engaged','#2e9e5b']];
+const MK=[['energy','Energy','#2f7f86'],['depression','Depression','#34507a'],['anxiety','Anxiety','#d6455d'],['optimism','Optimism','#b8860b']];
+const LOWGOOD=new Set(['depression','anxiety']),ALLK=[...TK,...MK],DN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const addDays=(d,n)=>{const x=new Date(d+'T12:00:00');x.setDate(x.getDate()+n);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0')};
 const monday=d=>{const x=new Date(d+'T12:00:00'),k=(x.getDay()+6)%7;return addDays(d,-k)};
+const dow=d=>DN[new Date(d+'T12:00:00').getDay()],md=d=>d.slice(5).replace('-','/').replace(/^0/,'');
+const hasV=(v,k)=>v&&v[k]!=null&&v[k]!=='';
 function trackFolder(){const f=store.folders[S.meta.folder];if(!f)return null;f.track=f.track||{days:{},admit:'',step:''};return f}
-function trackView(){const f=trackFolder();
- if(!f)return pickClient();
- const T0=f.track,wk=UI.week||monday(today()),days=[...Array(7)].map((_,i)=>addDays(wk,i)),dn=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
- const row=(d,i)=>{const v=T0.days[d]||{};return`<tr><td><b>${dn[i]}</b> <span class="hint">${d.slice(5).replace('-','/')}</span></td>${TK.map(([k])=>`<td><input type="number" min="0" max="10" inputmode="numeric" class="tn" data-day="${d}" data-k="${k}" value="${v[k]??''}" aria-label="${k} ${d}"></td>`).join('')}<td><div class="yn3">${[['y','Yes'],['p','Partly'],['n','No']].map(([s,l])=>`<button data-act="tstep" data-day="${d}" data-v="${s}" class="${v.step===s?'on':''}">${l}</button>`).join('')}</div></td></tr>`};
+function trackView(){const f=trackFolder();if(!f)return pickClient();
+ const T0=f.track,wk=UI.week||monday(today()),days=[...Array(7)].map((_,i)=>addDays(wk,i));
+ const num=(d,k)=>{const v=T0.days[d]||{};return`<td><input type="number" min="0" max="10" inputmode="numeric" class="tn" data-day="${d}" data-k="${k}" value="${hasV(v,k)?v[k]:''}" aria-label="${k} ${d}"></td>`};
+ const row=d=>{const v=T0.days[d]||{};return`<tr><td class="dd"><b>${dow(d)}</b> ${md(d)}</td>${TK.map(([k])=>num(d,k)).join('')}<td><div class="yn3">${[['y','Yes'],['p','Partly'],['n','No']].map(([s,l])=>`<button data-act="tstep" data-day="${d}" data-v="${s}" class="${v.step===s?'on':''}">${l}</button>`).join('')}</div></td>${MK.map(([k])=>num(d,k)).join('')}</tr>`};
  openModal(`<div class="hd"><h2>Tracking · ${esc(f.name)}</h2><button data-act="close">Close</button></div>
  <div class="fbar"><span id="fstat" data-f="${S.meta.folder}">${FH[S.meta.folder]?(UI.fmsg&&UI.fmsg.fid===S.meta.folder?esc(UI.fmsg.msg):'Linked to '+esc(FH[S.meta.folder].name)):canFS?'Not saved to a file yet. Entries live only in this tab until you do.':'Entries live only in this tab. Use Save to file to keep them.'}</span><button class="pri" data-act="dl" data-f="${S.meta.folder}">${FH[S.meta.folder]?'Save now':'Save to file'}</button><button data-act="openfile">Open a client file</button><button data-act="tswitch">Switch client</button></div>
  <div class="trow"><label class="lbl">Admitted<input type="date" data-tm="admit" value="${esc(T0.admit)}"></label><label class="lbl">Stepped down to IOP<input type="date" data-tm="step" value="${esc(T0.step)}"></label><label class="lbl">Their step<input type="text" value="${esc(S.plan.step||'')}" disabled></label></div>
- <div id="tchart" class="tchart"></div><div id="tsum"></div>
- <div class="box"><div class="fh"><button data-act="twk" data-v="-7" aria-label="Previous week">‹</button><b>Week of ${new Date(wk+'T12:00:00').toLocaleDateString([], {month:'short',day:'numeric'})}</b><button data-act="twk" data-v="7" aria-label="Next week">›</button><span class="hint">Copy numbers in from the printed sheet. 0 to 10.</span></div>
- <div class="scroll"><table class="tt"><thead><tr><th>Day</th>${TK.map(([,l,c])=>`<th style="color:${c}">${l}</th>`).join('')}<th>Did the step?</th></tr></thead><tbody>${days.map(row).join('')}</tbody></table></div></div>
- <p class="priv">Saved in this folder only. Use Download folder to keep it.</p>`);drawTrack()}
-function drawTrack(){const f=trackFolder(),el=$('#tchart');if(!f||!el)return;const T0=f.track,ds=Object.keys(T0.days).filter(d=>TK.some(([k])=>T0.days[d][k]!=null&&T0.days[d][k]!=='')||T0.days[d].step).sort();
- if(!ds.length){el.innerHTML=`<p class="hint" style="padding:20px">No entries yet. Fill in a week below and the trend shows up here.</p>`;$('#tsum').innerHTML='';return}
- const W=Math.max(320,el.clientWidth||700),H=230,pl=34,pr=12,pt=14,pb=46,d0=new Date(ds[0]+'T12:00:00'),d1=new Date(ds[ds.length-1]+'T12:00:00'),span=Math.max(1,(d1-d0)/864e5);
- const X=d=>pl+((new Date(d+'T12:00:00')-d0)/864e5)/span*(W-pl-pr),Y=v=>pt+(10-v)/10*(H-pt-pb-22);
- let s=`<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="Open, Present and Engaged over time">`;
+ <div class="lbl">Open, present, engaged</div><div id="tchart" class="tchart"></div>
+ <div class="lbl">Morning check-in</div><div id="tchart2" class="tchart"></div>
+ <div id="tsum"></div><div id="tdow"></div>
+ <div class="box"><div class="fh"><button data-act="twk" data-v="-7" aria-label="Previous week">‹</button><b>Week of ${new Date(wk+'T12:00:00').toLocaleDateString([],{month:'short',day:'numeric'})}</b><button data-act="twk" data-v="7" aria-label="Next week">›</button><span class="hint">0 to 10. Morning check-in numbers come from the program’s daily ratings.</span></div>
+ <div class="scroll"><table class="tt"><thead><tr><th></th><th colspan="4" class="grp">Daily check-in sheet</th><th colspan="4" class="grp">Morning check-in</th></tr><tr><th>Day</th>${TK.map(([,l,c])=>`<th style="color:${c}">${l}</th>`).join('')}<th>Step?</th>${MK.map(([,l,c])=>`<th style="color:${c}">${l}</th>`).join('')}</tr></thead><tbody>${days.map(row).join('')}</tbody></table></div></div>
+ <p class="priv">Saved in this client’s folder and file only.</p>`);drawTrack()}
+function chartSVG(el,keys,ds,T0,withStep){const W=Math.max(320,el.clientWidth||760),H=withStep?250:220,pl=34,pr=14,pt=14,pb=withStep?62:40,n=ds.length;
+ const d0=new Date(ds[0]+'T12:00:00'),span=Math.max(1,(new Date(ds[n-1]+'T12:00:00')-d0)/864e5),X=d=>pl+((new Date(d+'T12:00:00')-d0)/864e5)/span*(W-pl-pr),Y=v=>pt+(10-v)/10*(H-pt-pb);
+ let s=`<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img">`;
  [0,5,10].forEach(v=>{s+=`<line x1="${pl}" x2="${W-pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${pl-8}" y="${Y(v)+4}" text-anchor="end" class="ax">${v}</text>`});
- const mk=(d,l)=>{if(!d)return'';const x=X(d);if(x<pl||x>W-pr)return'';return`<line x1="${x}" x2="${x}" y1="${pt}" y2="${H-pb+4}" stroke="var(--mut)" stroke-dasharray="4 4"/><text x="${x+4}" y="${pt+10}" class="ax">${l}</text>`};
+ const mk=(d,l)=>{if(!d)return'';const x=X(d);if(x<pl-1||x>W-pr+1)return'';return`<line x1="${x}" x2="${x}" y1="${pt}" y2="${Y(0)}" stroke="var(--mut)" stroke-dasharray="4 4"/><text x="${x+4}" y="${pt+10}" class="ax">${l}</text>`};
  s+=mk(T0.admit,'Admitted')+mk(T0.step,'IOP');
- TK.forEach(([k,,c])=>{const pts=ds.filter(d=>T0.days[d][k]!=null&&T0.days[d][k]!=='').map(d=>[X(d),Y(+T0.days[d][k])]);if(!pts.length)return;s+=`<polyline fill="none" stroke="${c}" stroke-width="2.5" points="${pts.map(p=>p.join(',')).join(' ')}"/>`+pts.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="3.5" fill="${c}"/>`).join('')});
- const by=H-pb+16;ds.forEach(d=>{const st=T0.days[d].step;if(st)s+=`<rect x="${X(d)-4}" y="${by-5}" width="8" height="10" rx="2" fill="${st==='y'?'#1f5f6b':st==='p'?'#d99a12':'#b9b2aa'}"/>`});
- s+=`<text x="${pl-8}" y="${by+4}" text-anchor="end" class="ax">Step</text><text x="${pl}" y="${H-6}" class="ax">${esc(ds[0].slice(5))}</text><text x="${W-pr}" y="${H-6}" text-anchor="end" class="ax">${esc(ds[ds.length-1].slice(5))}</text></svg>`;
- s+=`<div class="tkey">${TK.map(([,l,c])=>`<span><i style="background:${c}"></i>${l}</span>`).join('')}<span><i style="background:#1f5f6b"></i>Did step</span><span><i style="background:#d99a12"></i>Partly</span><span><i style="background:#b9b2aa"></i>No</span></div>`;el.innerHTML=s;
- /* first week vs latest week */
- const wks={};ds.forEach(d=>(wks[monday(d)]=wks[monday(d)]||[]).push(T0.days[d]));const ks=Object.keys(wks).sort(),avg=(a,k)=>{const v=a.map(x=>x[k]).filter(x=>x!=null&&x!=='').map(Number);return v.length?v.reduce((p,q)=>p+q,0)/v.length:null};
- const stepPct=a=>{const v=a.filter(x=>x.step);return v.length?Math.round(v.filter(x=>x.step==='y').length/v.length*100+v.filter(x=>x.step==='p').length/v.length*50):null};
- const A=wks[ks[0]],B=wks[ks[ks.length-1]],cell=(a,b,suf='')=>a==null||b==null?'–':`${suf?Math.round(a):a.toFixed(1)}${suf} → <b>${suf?Math.round(b):b.toFixed(1)}${suf}</b> <span class="${b>a?'upc':b<a?'dnc':''}">${b>a?'▲':b<a?'▼':'•'}</span>`;
- $('#tsum').innerHTML=ks.length>1?`<table class="tt sumt"><thead><tr><th></th>${TK.map(([,l,c])=>`<th style="color:${c}">${l}</th>`).join('')}<th>Step done</th></tr></thead><tbody><tr><td>First week → latest week</td>${TK.map(([k])=>`<td>${cell(avg(A,k),avg(B,k))}</td>`).join('')}<td>${cell(stepPct(A),stepPct(B),'%')}</td></tr></tbody></table>`:`<p class="hint">After a second week, this shows the change from the first week to the latest.</p>`}
+ keys.forEach(([k,l,c])=>{const pts=ds.filter(d=>hasV(T0.days[d],k)).map(d=>[X(d),Y(+T0.days[d][k]),d,T0.days[d][k]]);if(!pts.length)return;
+  s+=`<polyline fill="none" stroke="${c}" stroke-width="2.5" stroke-linejoin="round" points="${pts.map(p=>p[0]+','+p[1]).join(' ')}"/>`+pts.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="4" fill="${c}"><title>${dow(p[2])} ${md(p[2])} · ${l} ${p[3]}</title></circle>`).join('')});
+ const ty=withStep?H-pb+14:H-pb+16;
+ if(withStep)ds.forEach(d=>{const st=(T0.days[d]||{}).step;if(st)s+=`<rect x="${X(d)-4}" y="${ty-6}" width="8" height="11" rx="2" fill="${st==='y'?'#1f5f6b':st==='p'?'#d99a12':'#b9b2aa'}"><title>${dow(d)} ${md(d)} · step: ${st==='y'?'yes':st==='p'?'partly':'no'}</title></rect>`});
+ if(withStep)s+=`<text x="${pl-8}" y="${ty+4}" text-anchor="end" class="ax">Step</text>`;
+ const every=Math.max(1,Math.ceil(n/Math.floor((W-pl-pr)/46))),ly=H-(withStep?22:20);
+ ds.forEach((d,i)=>{if(i%every)return;const x=X(d);s+=`<text x="${x}" y="${ly}" text-anchor="middle" class="ax">${dow(d)}</text><text x="${x}" y="${ly+13}" text-anchor="middle" class="ax">${md(d)}</text>`});
+ el.innerHTML=s+`</svg><div class="tkey">${keys.map(([,l,c])=>`<span><i style="background:${c}"></i>${l}</span>`).join('')}${withStep?'<span><i style="background:#1f5f6b"></i>Did step</span><span><i style="background:#d99a12"></i>Partly</span><span><i style="background:#b9b2aa"></i>No</span>':''}${keys.some(([k])=>LOWGOOD.has(k))?'<span class="hint">Lower is better for depression and anxiety.</span>':''}</div>`}
+function drawTrack(){const f=trackFolder(),el=$('#tchart'),el2=$('#tchart2');if(!f||!el)return;const T0=f.track;
+ const sel=keys=>Object.keys(T0.days).filter(d=>keys.some(([k])=>hasV(T0.days[d],k))||(keys===TK&&T0.days[d].step)).sort();
+ const ds=sel(TK),ds2=sel(MK),empty='<p class="hint" style="padding:16px">No entries yet. Fill in the week below.</p>';
+ if(ds.length)chartSVG(el,TK,ds,T0,true);else el.innerHTML=empty;if(ds2.length)chartSVG(el2,MK,ds2,T0,false);else el2.innerHTML=empty;
+ const all=Object.keys(T0.days).sort();if(!all.length){$('#tsum').innerHTML='';$('#tdow').innerHTML='';return}
+ const avg=(arr,k)=>{const v=arr.filter(x=>hasV(x,k)).map(x=>+x[k]);return v.length?v.reduce((p,q)=>p+q,0)/v.length:null};
+ const stepPct=a=>{const v=a.filter(x=>x&&x.step);return v.length?Math.round((v.filter(x=>x.step==='y').length+v.filter(x=>x.step==='p').length/2)/v.length*100):null};
+ const wks={};all.forEach(d=>(wks[monday(d)]=wks[monday(d)]||[]).push(T0.days[d]));const ks=Object.keys(wks).sort(),A=wks[ks[0]],B=wks[ks[ks.length-1]];
+ const cell=(k,a,b,suf='')=>{if(a==null||b==null)return'–';const good=LOWGOOD.has(k)?b<a:b>a,bad=LOWGOOD.has(k)?b>a:b<a;return`${suf?a:a.toFixed(1)}${suf} → <b>${suf?b:b.toFixed(1)}${suf}</b> <span class="${good?'upc':bad?'dnc':''}">${b>a?'▲':b<a?'▼':'•'}</span>`};
+ $('#tsum').innerHTML=ks.length>1?`<div class="scroll"><table class="tt sumt"><thead><tr><th>First week → latest</th>${ALLK.map(([,l,c])=>`<th style="color:${c}">${l}</th>`).join('')}<th>Step done</th></tr></thead><tbody><tr><td></td>${ALLK.map(([k])=>`<td>${cell(k,avg(A,k),avg(B,k))}</td>`).join('')}<td>${cell('step',stepPct(A),stepPct(B),'%')}</td></tr></tbody></table></div>`:`<p class="hint">After a second week, this shows the change from the first week to the latest.</p>`;
+ /* day-of-week pattern: which weekdays tend to be hardest */
+ const byD={};all.forEach(d=>{const w=dow(d);(byD[w]=byD[w]||[]).push(T0.days[d])});const order=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].filter(w=>byD[w]);
+ if(all.length<10){$('#tdow').innerHTML='';return}
+ const worst={};ALLK.forEach(([k])=>{let wv=null,ww='';order.forEach(w=>{const a=avg(byD[w],k);if(a==null)return;if(wv==null||(LOWGOOD.has(k)?a>wv:a<wv)){wv=a;ww=w}});worst[k]=ww});
+ $('#tdow').innerHTML=`<details class="dowd"><summary class="lbl">Patterns by day of the week</summary><p class="hint">Averages for each weekday. The hardest day for each rating is highlighted, worth asking about.</p><div class="scroll"><table class="tt sumt"><thead><tr><th>Day</th>${ALLK.map(([,l,c])=>`<th style="color:${c}">${l}</th>`).join('')}<th>Step done</th></tr></thead><tbody>${order.map(w=>`<tr><td><b>${w}</b></td>${ALLK.map(([k])=>{const a=avg(byD[w],k);return`<td class="${worst[k]===w?'worst':''}">${a==null?'–':a.toFixed(1)}</td>`}).join('')}<td>${stepPct(byD[w])??'–'}${stepPct(byD[w])!=null?'%':''}</td></tr>`).join('')}</tbody></table></div></details>`}
 async function copy(t,m){try{await navigator.clipboard.writeText(t);toast(m)}catch(e){toast('Copy was blocked by the browser')}}
 function wipeScreen(){stopMic();const m=S.meta.mode;S=blank(m);UI.delF=null;hist=[];UI.sel=UI.selE=null;UI.links={};save();render()}
 
