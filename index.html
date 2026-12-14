@@ -79,6 +79,16 @@ main{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);height:cal
 .pri{background:var(--band);color:var(--bandink);border-color:var(--band);font-weight:700}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chips button.on{background:var(--band);color:var(--bandink);border-color:var(--band)}
+.inrow{display:flex;gap:8px}.inrow input{flex:1}
+.x{min-width:44px;padding:0;color:var(--mut)}
+.catrow{display:flex;align-items:center;gap:10px}
+.tag{display:inline-block;font-size:14px;font-weight:700;padding:3px 11px;border-radius:999px;color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent);border:1px solid color-mix(in srgb,var(--c) 45%,transparent)}
+.link{border:0;background:none;color:var(--mut);text-decoration:underline;min-height:32px;padding:0 4px;font-size:14px}
+.ask{display:grid;gap:6px;background:var(--soft);border-radius:10px;padding:10px}
+.ask span{font-size:14px;font-weight:600}
+.ask .chips button,.box .chips button[data-act=cat]{min-height:36px;padding:4px 11px;font-size:14px;border-radius:999px}
+.chips button[data-act=cat].on{background:var(--c);border-color:var(--c);color:#fff}
+.tgt{display:grid;gap:10px;padding-bottom:6px;border-bottom:1px solid var(--line)}
 .priv{font-size:14px;color:var(--mut);margin:0}
 @media(max-width:860px){main{grid-template-columns:minmax(0,1fr);height:auto}#panel{border-right:0;order:2}#mapwrap{order:1;height:58vh;min-height:380px}}
 </style>
@@ -95,9 +105,9 @@ main{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);height:cal
 .pmap .node.sel rect{stroke-width:5}
 .t-outcome rect{fill:light-dark(#d9ece6,#1d3a35);stroke:#1f6e66;stroke-width:4!important}
 .t-outcome text{font-family:Outfit,system-ui,sans-serif!important;font-weight:700!important;font-size:18px!important}
-.t-hurt rect{fill:light-dark(#f8ddd5,#4d2d25);stroke:#c4553a}
-.t-help rect{fill:light-dark(#dce9f5,#22374b);stroke:#2f6fa8}
-.t-prime rect{fill:light-dark(#f5ead2,#463a22);stroke:#b08a3a;stroke-dasharray:6 4}
+.cat rect{fill:color-mix(in srgb,var(--c) 15%,var(--card));stroke:var(--c)}.cat .tag{fill:var(--c)}
+.pmap .node text.tag{font:700 13px Outfit,sans-serif;letter-spacing:.02em}
+.pmap .node.feed rect{stroke-dasharray:7 5}
 .pmap .edge path.v{fill:none}
 .pmap .edge.pos path.v{stroke:var(--pos)}
 .pmap .edge.neg path.v{stroke:var(--neg);stroke-dasharray:9 6}
@@ -152,111 +162,143 @@ main{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);height:cal
 
 <script>
 (()=>{
-const KEY='plan-tool-v2';
+const KEY='plan-tool-v3';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
-const slot=()=>({label:'',lv:'mind'});
-function blank(mode){return{v:2,meta:{name:'',date:today(),mode:mode||'adult'},outcome:slot(),hurts:[slot(),slot()],helps:[slot(),slot()],primeHurt:{...slot(),to:''},primeHelp:{...slot(),to:''},edges:{},pos:{},plan:{focus:'',step:'',measure:''},step:0}}
-
-try{localStorage.removeItem('plan-tool-v1');sessionStorage.removeItem('plan-tool-v1')}catch(e){}
+function blank(mode){return{v:3,meta:{name:'',date:today(),mode:mode||'adult'},outcome:{label:''},items:[],nid:1,edges:{},pos:{},plan:{focus:'',step:'',measure:''},step:0}}
+try{['plan-tool-v1','plan-tool-v2'].forEach(k=>{localStorage.removeItem(k);sessionStorage.removeItem(k)})}catch(e){}
 let store={cur:null,saved:{}};
 try{const r=sessionStorage.getItem(KEY);if(r)store=Object.assign(store,JSON.parse(r))}catch(e){}
 let S=store.cur?Object.assign(blank(),store.cur):blank();
 let hist=[];
-const UI={sel:null,selE:null,typing:false,field:null,listening:false,clearArm:false,wipe:false};
+const UI={sel:null,selE:null,typing:false,field:null,listening:false,clearArm:false,wipe:false,catOpen:null};
 function save(){store.cur=S;try{sessionStorage.setItem(KEY,JSON.stringify(store))}catch(e){}}
 function pushHist(){hist.push(JSON.stringify(S));if(hist.length>100)hist.shift()}
 function commit(fn){pushHist();fn();save();render()}
 function undo(){if(!hist.length)return toast('Nothing to undo');S=JSON.parse(hist.pop());save();render()}
 const T=(a,t)=>S.meta.mode==='teen'?t:a;
 function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',2600)}
+const q=s=>'“'+esc(s)+'”';
 
+/* ---------- categories: guessed from the words, no AI ---------- */
+const CATS={affect:['Affect','Feelings'],cognition:['Cognition','Thoughts'],attention:['Attention','Focus'],self:['Self','How I see myself'],motivation:['Motivation','What drives me'],behavior:['Overt behavior','What I do'],biology:['Biology','Body'],social:['Social','People'],context:['Context','What’s going on']};
+const CC={affect:'#9b4fb5',cognition:'#2e9e5b',attention:'#e07a1f',self:'#3b8fd4',motivation:'#d99a12',behavior:'#14998a',biology:'#d9674f',social:'#34507a',context:'#d6455d'};
+const catName=k=>CATS[k]?T(...CATS[k]):'';
+const KW={
+ cognition:[' think',' thought',' what if',' should',' never ',' always ',' worry',' worrie',' overthink',' ruminat',' believe',' nobody',' no one',' i can\'t',' i cant',' i\'ll fail',' fail',' stupid',' my fault',' doubt',' telling myself',' in my head',' blame',' judg',' compar',' won\'t work',' pointless',' expect',' assume',' rules',' figure out'],
+ affect:[' anxious',' anxiety',' sad',' angry',' anger',' mad ',' scared',' afraid',' fear',' stress',' overwhelm',' lonely',' guilt',' ashamed',' shame',' hopeless',' frustrat',' nervous',' panic',' depress',' numb',' irritab',' upset',' jealous',' embarrass',' happy',' calm',' proud',' excited',' bored',' empty',' dread',' resent',' annoyed',' feel ',' feeling',' grief',' hopeful',' relieved',' content',' joy',' mood',' cry'],
+ attention:[' focus',' distract',' zone out',' zoning',' concentrat',' notice',' attention',' mind wander',' stuck on',' replay',' dwell',' can\'t stop thinking',' spacing out',' present',' mindful',' aware',' fixat',' tunnel',' daydream',' lose track'],
+ self:[' i\'m a ',' i am a ',' who i am',' myself',' self',' identity',' failure',' loser',' not enough',' not good enough',' worthless',' hate myself',' confiden',' self-esteem',' body image',' ugly',' i\'m the ',' broken',' weird',' different from',' fake',' burden'],
+ motivation:[' want',' care about',' motivat',' don\'t care',' no point',' give up',' goal',' value',' matter',' reward',' interest',' lazy',' drive',' bother',' purpose',' meaning',' looking forward',' wish',' dream',' hope to',' important to'],
+ behavior:[' skip',' avoid',' scroll',' drink',' smok',' vap',' yell',' snap',' walk',' run ',' running',' exercis',' work out',' workout',' play',' gaming',' video game',' isolat',' hide',' hiding',' cancel',' procrastinat',' texting',' text ',' call ',' cook',' reading',' draw',' journal',' meditat',' leave',' quit',' sleep in',' stay in',' stay home',' stay up',' up late',' binge',' shop',' clean',' practice',' go to',' going to',' hang out',' hoops',' shoot',' lift',' yoga',' pray',' writ',' talk to',' talking',' ask ',' say no',' argu',' fight',' storm off',' shut down',' lash out',' pick at',' check',' go out',' show up',' join'],
+ biology:[' sleep',' tired',' fatigue',' exhaust',' energy',' pain',' headache',' sick',' stomach',' nause',' eat',' food',' hungry',' appetite',' heart',' sweat',' shak',' tense',' tension',' ill ',' period',' meds',' medication',' caffeine',' coffee',' body',' insomnia',' nap',' hormon',' breath',' ache',' sore',' knee',' injur',' dizzy',' weight',' hurt my',' my back',' genetic',' adhd'],
+ context:[' test',' exam',' school',' class',' homework',' grade',' work',' job',' deadline',' morning',' night',' weekend',' monday',' sunday',' holiday',' home',' bill',' money',' commute',' long day',' busy',' schedule',' meeting',' traffic',' when ',' after ',' before ',' days',' week',' winter',' house',' room',' phone',' news',' social media',' shoes',' door',' break',' place',' weather',' car ',' neighborhood',' culture'],
+ social:[' mom',' dad',' mother',' father',' parent',' friend',' boss',' coworker',' co-worker',' teacher',' partner',' wife',' husband',' kid',' son',' daughter',' family',' sister',' brother',' sibling',' boyfriend',' girlfriend',' people',' group chat',' peer',' coach',' team',' classmate',' roommate',' grand',' together',' relationship',' dinner',' lunch with',' alone',' lonely',' someone',' everyone',' them ',' others',' bully']};
+function classify(text){const t=' '+String(text||'').toLowerCase().replace(/[’‘]/g,"'").replace(/[^a-z0-9' -]/g,' ')+' ',sc={};
+ for(const k in KW)sc[k]=KW[k].reduce((n,w)=>n+(t.includes(w)?1:0),0);
+ const first=t.trim().split(' ')[0]||'';
+ if(/ing$/.test(first)&&!/^(feeling|thinking|being|nothing|something|everything|morning|evening|ring|king|thing)$/.test(first))sc.behavior+=2;
+ if(/^(my|i'm|im)$/.test(first)&&/ (worth|enough|failure|loser|myself|self)/.test(t))sc.self+=1;
+ if(/^i('m| am)$/.test(first)&&!sc.affect&&!sc.self)sc.cognition+=1;
+ if(/^(not|no|never|can't|cant)$/.test(first))sc.cognition+=1;
+ const r=Object.entries(sc).sort((a,b)=>b[1]-a[1]);
+ return{cat:r[0][1]?r[0][0]:'',sure:r[0][1]>0&&r[0][1]-r[1][1]>=1}}
+function reclass(it){if(it.set)return;const c=classify(it.label);it.cat=c.cat;it.ask=!!it.label.trim()&&!c.sure}
 
+/* ---------- items ---------- */
+const byRole=r=>S.items.filter(i=>i.role===r);
+const live=r=>byRole(r).filter(i=>i.label.trim());
+const IT=id=>S.items.find(i=>i.id===id);
+function addItem(role,to){const it={id:'i'+S.nid++,role,label:'',cat:'',set:false,ask:false,to:to||''};S.items.push(it);return it}
+function ensureOne(role){if(!byRole(role).length)addItem(role)}
+function delItem(id){S.items=S.items.filter(i=>i.id!==id&&i.to!==id);for(const k in S.edges)if(k.split('>').includes(id))delete S.edges[k];delete S.pos[id];if(S.plan.focus===id)S.plan.focus=''}
+const lbl=id=>id==='o'?S.outcome.label:(IT(id)||{}).label||'';
 
-const TYN={outcome:['Outcome','What I want'],hurt:['Gets in the way','Gets in the way'],help:['Helps','Helps'],prime:['Feeds','Feeds it']};
-
-/* ---------- graph from the steps ---------- */
-function graph(){const N=[],E=[],has={};
- const add=(id,o,type)=>{if(o&&o.label&&o.label.trim()){N.push({id,label:o.label.trim(),type,lv:o.lv||'mind'});has[id]=1}};
- add('o',S.outcome,'outcome');S.hurts.forEach((h,i)=>add('h'+i,h,'hurt'));S.helps.forEach((g,i)=>add('g'+i,g,'help'));add('ph',S.primeHurt,'prime');add('pg',S.primeHelp,'prime');
- const ed=(f,t,k,d)=>{if(has[f]&&has[t]){const w=k in S.edges?S.edges[k]:d;if(w)E.push({f,t,w,k})}};
- [0,1].forEach(i=>{ed('h'+i,'o','h'+i+'>o',-6);ed('g'+i,'o','g'+i+'>o',6)});
- ed('ph',phTo(has),'ph',5);ed('pg',pgTo(has),'pg',5);
- for(const k in S.edges){const m=k.match(/^(o|h\d|g\d)>(h\d|g\d|ph|pg)$/);if(m)ed(m[1],m[2],k,0)}
+/* ---------- graph ---------- */
+function graph(){const N=[],E=[],has={},base={};
+ if(S.outcome.label.trim()){N.push({id:'o',label:S.outcome.label.trim(),role:'outcome'});has.o=1}
+ S.items.forEach(i=>{if(i.label.trim()&&(i.role!=='feed'||IT(i.to)&&IT(i.to).label.trim())){N.push({id:i.id,label:i.label.trim(),role:i.role,cat:i.cat});has[i.id]=1}});
+ S.items.forEach(i=>{if(!has[i.id])return;if(i.role==='hurt')base[i.id+'>o']=-6;if(i.role==='help')base[i.id+'>o']=6;if(i.role==='feed')base[i.id+'>'+i.to]=5});
+ const keys=new Set([...Object.keys(base),...Object.keys(S.edges)]);
+ keys.forEach(k=>{const[f,t]=k.split('>');if(!has[f]||!has[t])return;const w=k in S.edges?S.edges[k]:base[k];if(w)E.push({f,t,w,k})});
  return{N,E,has}}
-function phTo(has){const t=S.primeHurt.to;return has[t]?t:has.h0?'h0':has.h1?'h1':''}
-function pgTo(has){const t=S.primeHelp.to;return has[t]?t:has.g0?'g0':has.g1?'g1':''}
 function cycles(N,E){const out={};E.forEach(e=>(out[e.f]=out[e.f]||[]).push(e));const ix={};N.forEach((n,i)=>ix[n.id]=i);const res=[];
- for(const n of N){const s=n.id,path=[s],es=[];const dfs=u=>{for(const e of out[u]||[]){const v=e.t;if(v===s)res.push({nodes:[...path],edges:[...es,e]});else if(ix[v]>ix[s]&&!path.includes(v)&&path.length<5){path.push(v);es.push(e);dfs(v);path.pop();es.pop()}}};dfs(s)}
- return res.map(c=>({...c,sign:c.edges.reduce((p,e)=>p*Math.sign(e.w),1)}))}
-function loopKind(c,N){const hurt=c.nodes.some(id=>/^h|^ph/.test(id));if(c.sign<0)return['Balancing loop','Balancing loop'];return hurt?['Keeps the problem going','Keeps you stuck']:['Keeps the good stuff going','Keeps the good stuff going']}
+ for(const n of N){const s=n.id,path=[s],es=[];const dfs=u=>{if(res.length>40)return;for(const e of out[u]||[]){const v=e.t;if(v===s)res.push({nodes:[...path],edges:[...es,e]});else if(ix[v]>ix[s]&&!path.includes(v)&&path.length<5){path.push(v);es.push(e);dfs(v);path.pop();es.pop()}}};dfs(s)}
+ return res.filter(c=>c.edges.length>1).map(c=>({...c,sign:c.edges.reduce((p,e)=>p*Math.sign(e.w),1)}))}
+function loopKind(c){if(c.sign<0)return['Balancing','Balancing'];const bad=c.nodes.some(id=>{const i=IT(id);return i&&(i.role==='hurt'||(i.role==='feed'&&IT(i.to)&&IT(i.to).role==='hurt'))});return bad?['Keeps the problem going','Keeps you stuck']:['Keeps the good stuff going','Keeps the good stuff going']}
 
 /* ---------- map ---------- */
 function wrap(t,n){const w=String(t).split(/\s+/),L=[];let c='';for(const x of w){if((c+' '+x).trim().length>n&&c){L.push(c);c=x}else c=(c+' '+x).trim()}if(c)L.push(c);if(L.length>3){L.length=3;L[2]=L[2].slice(0,n-1)+'…'}return L}
-const box=n=>{const big=n.type==='outcome',L=wrap(n.label,big?16:18);return{L,w:big?210:190,h:(big?34:28)+L.length*20}};
-function layout(N){const B={o:[850,340],h0:[500,150],h1:[500,285],g0:[500,400],g1:[500,535],ph:[185,200],pg:[185,480]},P={};
- for(const n of N)P[n.id]=S.pos[n.id]||B[n.id];
- const has=Object.fromEntries(N.map(n=>[n.id,1]));if(!S.pos.h0&&!has.h1&&has.h0)P.h0=[500,200];if(!S.pos.g0&&!has.g1&&has.g0)P.g0=[500,480];return P}
+const box=n=>{const o=n.role==='outcome',L=wrap(n.label,o?16:19);return{L,w:o?220:200,h:o?34+L.length*20:40+L.length*20}};
+function layout(N){const P={},has={};N.forEach(n=>has[n.id]=1);let y=70;const gap=100,col=[];
+ live('hurt').forEach(i=>{if(has[i.id]){P[i.id]=[560,y];col.push(y);y+=gap}});if(col.length)y+=30;
+ live('help').forEach(i=>{if(has[i.id]){P[i.id]=[560,y];col.push(y);y+=gap}});
+ if(has.o)P.o=[920,col.length?(col[0]+col[col.length-1])/2:300];
+ const fs=live('feed').filter(i=>has[i.id]),grp={};fs.forEach(f=>(grp[f.to]=grp[f.to]||[]).push(f));
+ const want=[];for(const t in grp)grp[t].forEach((f,k,a)=>want.push([f.id,(P[t]||[0,300])[1]+(k-(a.length-1)/2)*95]));
+ want.sort((a,b)=>a[1]-b[1]);let last=-1e9;want.forEach(([id,wy])=>{const yy=Math.max(wy,last+95);P[id]=[200,yy];last=yy});
+ N.forEach(n=>{if(S.pos[n.id])P[n.id]=S.pos[n.id];if(!P[n.id])P[n.id]=[560,y]});return P}
+function viewFor(N,P){if(!N.length)return[0,0,1000,680];let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;N.forEach(n=>{const{w,h}=box(n),[x,y]=P[n.id];x0=Math.min(x0,x-w/2);y0=Math.min(y0,y-h/2);x1=Math.max(x1,x+w/2);y1=Math.max(y1,y+h/2)});
+ const w=Math.max(1000,x1-x0+120),h=Math.max(640,y1-y0+150);return[Math.round((x0+x1)/2-w/2),Math.round((y0+y1)/2-h/2+25),Math.round(w),Math.round(h)]}
 function clip(cx,cy,hw,hh,tx,ty){const dx=tx-cx,dy=ty-cy;if(!dx&&!dy)return[cx,cy];const s=Math.min(hw/Math.abs(dx||1e-9),hh/Math.abs(dy||1e-9));return s>=1?[cx,cy]:[cx+dx*s,cy+dy*s]}
 let G,P;
-function drawMap(){G=graph();P=layout(G.N);const svg=$('#map'),byId={};G.N.forEach(n=>byId[n.id]=n);
- const bands='';
+function drawMap(keepView){G=graph();P=layout(G.N);const svg=$('#map'),byId={};G.N.forEach(n=>byId[n.id]=n);
+ if(!drag)svg.setAttribute('viewBox',viewFor(G.N,P).join(' '));
  const defs=`<defs>${['p','n'].map(k=>`<marker id="m${k}" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="13" markerHeight="13" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--${k==='p'?'pos':'neg'})"/></marker>`).join('')}</defs>`;
  const eh=G.E.map(e=>{const a=byId[e.f],b=byId[e.t],[ax,ay]=P[e.f],[bx,by]=P[e.t],A=box(a),B=box(b);const rev=G.E.some(x=>x.f===e.t&&x.t===e.f);
   let cx=(ax+bx)/2,cy=(ay+by)/2;if(rev){const dx=bx-ax,dy=by-ay,l=Math.hypot(dx,dy)||1;cx+=-dy/l*46;cy+=dx/l*46}
   const[sx,sy]=clip(ax,ay,A.w/2+3,A.h/2+3,cx,cy),[ex,ey]=clip(bx,by,B.w/2+7,B.h/2+7,cx,cy),lx=.25*sx+.5*cx+.25*ex,ly=.25*sy+.5*cy+.25*ey,d=`M${sx},${sy} Q${cx},${cy} ${ex},${ey}`,k=e.w>0?'pos':'neg';
-  return`<g class="edge ${k}${UI.selE===e.k?' sel':''}" data-k="${e.k}"><path class="v" d="${d}" stroke-width="${(1.8+Math.abs(e.w)*.4).toFixed(1)}" marker-end="url(#m${k[0]})"/><path class="hit" d="${d}"/><rect x="${lx-19}" y="${ly-13}" width="38" height="26" rx="13"/><text x="${lx}" y="${ly+5}">${e.w>0?'↑':'↓'} ${Math.abs(e.w)}</text></g>`}).join('');
- const nh=G.N.map(n=>{const{L,w,h}=box(n),[x,y]=P[n.id];return`<g class="node t-${n.type}${UI.sel===n.id?' sel':''}" data-n="${n.id}" transform="translate(${x-w/2},${y-h/2})"><rect width="${w}" height="${h}" rx="16"/><text>${L.map((l,i)=>`<tspan x="${w/2}" y="${(n.type==='outcome'?28:24)+i*20}" text-anchor="middle">${esc(l)}</tspan>`).join('')}</text></g>`}).join('');
- svg.innerHTML=defs+bands+'<g>'+eh+'</g><g>'+nh+'</g>';
+  return`<g class="edge ${k}${UI.selE===e.k?' sel':''}" data-k="${e.k}"><path class="v" d="${d}" stroke-width="${(1.8+Math.abs(e.w)*.4).toFixed(1)}" marker-end="url(#m${k[0]})"/><path class="hit" d="${d}"/><rect x="${lx-21}" y="${ly-13}" width="42" height="26" rx="13"/><text x="${lx}" y="${ly+5}">${e.w>0?'↑':'↓'} ${Math.abs(e.w)}</text></g>`}).join('');
+ const nh=G.N.map(n=>{const{L,w,h}=box(n),[x,y]=P[n.id],o=n.role==='outcome',c=n.cat||'none';
+  return`<g class="node ${o?'t-outcome':'cat'}${n.role==='feed'?' feed':''}${UI.sel===n.id?' sel':''}" style="--c:${CC[n.cat]||'#9a9a9a'}" data-n="${n.id}" transform="translate(${x-w/2},${y-h/2})"><rect width="${w}" height="${h}" rx="16"/>${o?'':`<text class="tag" x="${w/2}" y="20" text-anchor="middle">${esc(catName(n.cat)||'?')}</text>`}<text>${L.map((l,i)=>`<tspan x="${w/2}" y="${(o?28:42)+i*20}" text-anchor="middle">${esc(l)}</tspan>`).join('')}</text></g>`}).join('');
+ svg.innerHTML=defs+'<g>'+eh+'</g><g>'+nh+'</g>';
  $('#empty').style.display=G.N.length?'none':'grid';$('#eh').textContent='Your map shows up here';$('#ep').textContent='It fills in as you answer.'}
-function legend(){const c={outcome:'#1f6e66',hurt:'#c4553a',help:'#2f6fa8',prime:'#b08a3a'};
- $('#legend').innerHTML=Object.keys(c).map(k=>`<span><i style="border-color:${c[k]};background:color-mix(in srgb,${c[k]} 25%,transparent)"></i>${esc(T(...TYN[k]))}</span>`).join('')+`<span><i class="ln"></i>${T('increases','makes it grow')}</span><span><i class="ln d"></i>${T('decreases','makes it shrink')}</span>`}
-const PATH={o:'outcome',h0:'hurts.0',h1:'hurts.1',g0:'helps.0',g1:'helps.1',ph:'primeHurt',pg:'primeHelp'};
-function getP(p){return p.split('.').reduce((o,k)=>o[k],S)}
+function legend(){$('#legend').innerHTML=Object.keys(CATS).map(k=>`<span><i style="border-color:${CC[k]};background:color-mix(in srgb,${CC[k]} 25%,transparent)"></i>${esc(catName(k))}</span>`).join('')+`<span><i class="ln"></i>${T('increases','makes it grow')}</span><span><i class="ln d"></i>${T('decreases','makes it shrink')}</span>`}
+function catChips(id,cur){return`<div class="chips">${Object.keys(CATS).map(k=>`<button data-act="cat" data-id="${id}" data-v="${k}" class="${cur===k?'on':''}" style="--c:${CC[k]}">${esc(catName(k))}</button>`).join('')}</div>`}
+function catLine(it){if(!it.label.trim())return'';
+ if((it.ask&&!it.set)||UI.catOpen===it.id)return`<div class="ask"><span>${it.ask&&!it.set?T('Which domain fits best?','Which fits best?'):T('Change to:','Change to:')}</span>${catChips(it.id,it.cat)}</div>`;
+ return`<div class="catrow"><span class="tag" style="--c:${CC[it.cat]||'#888'}">${esc(catName(it.cat))}</span><button class="link" data-act="catedit" data-id="${it.id}">change</button></div>`}
 function renderInsp(){const el=$('#insp');let h='';
- if(UI.sel&&G.N.find(n=>n.id===UI.sel)){const o=getP(PATH[UI.sel]);
-  h=`<input type="text" id="i-label" value="${esc(o.label)}" aria-label="Label"><div class="row"><button data-act="idel">Remove</button><button class="pri" data-act="iclose">Done</button></div>`}
- else if(UI.selE){const e=G.E.find(x=>x.k===UI.selE);if(e){const lb=id=>esc(G.N.find(n=>n.id===id).label);
-  h=`<div class="lbl">${lb(e.f)} → ${lb(e.t)}</div><div class="rng"><input type="range" id="i-w" min="-10" max="10" step="1" value="${e.w}" aria-label="Strength"><output>${fmtW(e.w)}</output></div><div class="row"><button data-act="iedel">Remove arrow</button><button class="pri" data-act="iclose">Done</button></div>`}}
+ if(UI.sel&&G.has[UI.sel]){const o=UI.sel==='o',it=IT(UI.sel);
+  h=`<input type="text" id="i-label" value="${esc(lbl(UI.sel))}" aria-label="Label">${o?'':catChips(UI.sel,it.cat)}<div class="row">${o?'':'<button data-act="idel">Remove</button>'}<button class="pri" data-act="iclose">Done</button></div>`}
+ else if(UI.selE){const e=G.E.find(x=>x.k===UI.selE);if(e)h=`<div class="lbl">${esc(lbl(e.f))} → ${esc(lbl(e.t))}</div><div class="rng"><input type="range" id="i-w" min="-10" max="10" step="1" value="${e.w}" aria-label="Strength"><output>${fmtW(e.w)}</output></div><div class="row"><button data-act="iedel">Remove arrow</button><button class="pri" data-act="iclose">Done</button></div>`}
  el.innerHTML=h;el.classList.toggle('show',!!h)}
-function fmtW(w){w=+w;if(!w)return T('No link','No link');const a=Math.abs(w),l=a<=3?0:a<=6?1:a<=8?2:3;return(w>0?'+':'')+w+' · '+(w>0?T('increases it ','makes it grow '):T('decreases it ','makes it shrink '))+T(['a little','moderately','strongly','very strongly'][l],['a little','some','a lot','big time'][l])}
+function fmtW(w){w=+w;if(!w)return'No link';const a=Math.abs(w),l=a<=3?0:a<=6?1:a<=8?2:3;return(w>0?'↑ ':'↓ ')+a+' · '+(w>0?T('increases it ','makes it grow '):T('decreases it ','makes it shrink '))+T(['a little','moderately','strongly','very strongly'][l],['a little','some','a lot','big time'][l])}
 
 /* ---------- steps ---------- */
-const STEPS=[['Outcome','What you want'],['Gets in the way','What gets in the way'],['Helps','What helps'],['What feeds them','What feeds them'],['Loops','Loops'],['Where to start','Where to start']];
-function strength(key,def,sign,q){const v=Math.abs(key in S.edges?S.edges[key]:def)||def;return`<label class="rng"><span class="hint">${q}</span><input type="range" min="1" max="10" value="${v}" data-edge="${key}" data-sign="${sign}"><output>${v}/10</output></label>`}
-function item(path,o){return`<input type="text" data-b="${path}.label" value="${esc(o.label)}" aria-label="Answer">`}
-const q=s=>'“'+esc(s)+'”';
+const STEPS=['What you want','Gets in the way','Helps','Sets them off','Loops','Where to start'];
+function strength(key,def,sign,qq){const v=Math.abs(key in S.edges?S.edges[key]:def)||def;return`<label class="rng"><span class="hint">${qq}</span><input type="range" min="1" max="10" value="${v}" data-edge="${key}" data-sign="${sign}"><output>${v}/10</output></label>`}
+function card(it,sliderKey,sign,sq,ph){return`<div class="box" id="card-${it.id}"><div class="inrow"><input type="text" data-item="${it.id}" value="${esc(it.label)}" aria-label="Answer"${ph?` placeholder="${esc(ph)}"`:''}><button class="x" data-act="rm" data-id="${it.id}" aria-label="Remove">✕</button></div><div id="cat-${it.id}">${catLine(it)}</div>${sliderKey?strength(sliderKey,sign>0?(sliderKey.endsWith('>o')?6:5):6,sign,sq):''}</div>`}
+function cardFor(it){return it.role==='hurt'?card(it,it.id+'>o',-1,'How much does it get in the way?'):it.role==='help'?card(it,it.id+'>o',1,'How much does it help?'):card(it,it.id+'>'+it.to,1,'How much does it lead to it?')}
 function s0(){return`<h2>What do you want to be different?</h2>
 <p class="lead">${T('Pick one thing. Write it the way they said it.','Pick one thing. Say it your way.')}</p>
-<div class="box">${item('outcome',S.outcome)}</div>
+<div class="box"><input type="text" data-b="outcome.label" value="${esc(S.outcome.label)}" aria-label="What you want"></div>
 <div class="box"><label class="lbl">${T('Initials','Your name')}<input type="text" data-b="meta.name" value="${esc(S.meta.name)}" style="margin-top:6px"></label></div>
 ${S.outcome.label?'':`<button data-act="example" style="justify-self:start">See an example</button>`}`}
-function s12(kind){const hurt=kind==='hurts',arr=S[kind],ol=S.outcome.label?q(S.outcome.label):T('that','that');
+function s12(role){const hurt=role==='hurt',ol=S.outcome.label?q(S.outcome.label):'that';
  return`<h2>${hurt?'What gets in the way?':'What helps?'}</h2>
-<p class="lead">${hurt?`What makes ${ol} harder? ${T('One or two things.','One or two things.')}`:`What makes ${ol} a little easier, even on a bad ${T('week','day')}?`}</p>
-${arr.map((o,i)=>`<div class="box">${i?`<div class="lbl">Anything else?</div>`:''}${item(kind+'.'+i,o)}
-${o.label?strength((hurt?'h':'g')+i+'>o',6,hurt?-1:1,hurt?'How much does it get in the way?':'How much does it help?'):''}</div>`).join('')}`}
-function s3(){const{has}=graph(),hs=['h0','h1'].filter(x=>has[x]),gs=['g0','g1'].filter(x=>has[x]),lb=id=>getP(PATH[id]).label;
- const pick=(path,ids,cur)=>ids.length>1?`<div class="chips">${ids.map(id=>`<button data-act="to" data-p="${path}" data-v="${id}" class="${cur===id?'on':''}">${esc(lb(id))}</button>`).join('')}</div>`:'';
- const ht=phTo(has),gt=pgTo(has);
+<p class="lead">${hurt?`What makes ${ol} harder?`:`What makes ${ol} a little easier, even on a bad ${T('week','day')}?`}</p>
+${byRole(role).map(cardFor).join('')}
+<button data-act="add" data-v="${role}" style="justify-self:start">+ ${T('Add another','Add another')}</button>`}
+function s3(){const ts=[...live('hurt'),...live('help')];
  return`<h2>What sets these off?</h2>
-<p class="lead">${T('Look at what’s on the map. What usually comes right before each one?','What usually happens right before these?')}</p>
-<div class="box">${hs.length?`${pick('primeHurt.to',hs,ht)}<div class="lbl">What usually comes before ${q(lb(ht))}?</div>${item('primeHurt',S.primeHurt)}${S.primeHurt.label?strength('ph',5,1,'How much does it lead to it?'):''}`:`<p class="hint">Add something that gets in the way first.</p>`}</div>
-<div class="box">${gs.length?`${pick('primeHelp.to',gs,gt)}<div class="lbl">What makes ${q(lb(gt))} more likely?</div>${item('primeHelp',S.primeHelp)}${S.primeHelp.label?strength('pg',5,1,'How much does it lead to it?'):''}`:`<p class="hint">Add something that helps first.</p>`}</div>`}
-function loopQs(has){const lb=id=>q(getP(PATH[id]).label),o=lb('o'),Q=[];if(!has.o)return Q;
- ['h0','h1'].forEach(h=>{if(has[h])Q.push([`o>${h}`,-5,`When ${o} is going better, is there less ${lb(h)}?`])});
- ['g0','g1'].forEach(g=>{if(has[g])Q.push([`o>${g}`,5,`When ${o} is going better, is ${lb(g)} easier?`])});
- const pt=phTo(has);if(has.ph&&pt)Q.push([`${pt}>ph`,5,`Does ${lb(pt)} lead to more ${lb('ph')}?`]);
- const gt=pgTo(has);if(has.pg&&gt)Q.push([`${gt}>pg`,5,`Does ${lb(gt)} lead to more ${lb('pg')}?`]);
- ['h0','h1'].forEach(h=>['g0','g1'].forEach(g=>{if(has[h]&&has[g])Q.push([`${h}>${g}`,-5,`Does ${lb(h)} make ${lb(g)} harder to do?`])}));
- return Q}
-function s4(){const g=graph(),Q=loopQs(g.has),cs=cycles(g.N,g.E).filter(c=>c.edges.length>1),lb=id=>esc(getP(PATH[id]).label);
+<p class="lead">${T('For each one, what usually comes right before it?','What usually happens right before each of these?')}</p>
+${ts.length?ts.map(t=>`<div class="tgt"><div class="lbl">${t.role==='hurt'?`What usually comes before ${q(t.label)}?`:`What makes ${q(t.label)} more likely?`}</div>
+${S.items.filter(f=>f.role==='feed'&&f.to===t.id).map(cardFor).join('')}
+<button data-act="addfeed" data-to="${t.id}" style="justify-self:start">+ Add</button></div>`).join(''):`<p class="hint">Add what gets in the way and what helps first.</p>`}`}
+function loopQs(){const g=graph(),has=g.has,Q=[];if(!has.o)return Q;const o=q(S.outcome.label);
+ live('hurt').forEach(h=>Q.push([`o>${h.id}`,-5,`When ${o} is going better, is there less ${q(h.label)}?`]));
+ live('help').forEach(h=>Q.push([`o>${h.id}`,5,`When ${o} is going better, is ${q(h.label)} easier?`]));
+ live('feed').forEach(f=>{if(has[f.id])Q.push([`${f.to}>${f.id}`,5,`Does ${q(lbl(f.to))} lead to more ${q(f.label)}?`])});
+ live('hurt').forEach(h=>live('help').forEach(p=>Q.push([`${h.id}>${p.id}`,-5,`Does ${q(h.label)} make ${q(p.label)} harder to do?`])));
+ return Q.slice(0,16)}
+function s4(){const g=graph(),Q=loopQs(),cs=cycles(g.N,g.E);
  return`<h2>Do any of these keep each other going?</h2>
 <p class="lead">${T('Answer what fits. Skip what doesn’t.','Answer what fits. Skip the rest.')}</p>
 ${Q.length?`<div class="box">${Q.map(([k,d,t])=>{const on=k in S.edges&&S.edges[k];return`<div style="display:grid;gap:6px"><span>${t}</span><div class="yn"><button data-act="yn" data-k="${k}" data-v="${d}" class="${on?'on':''}">Yes</button><button data-act="yn" data-k="${k}" data-v="0" class="${on?'':'on'}">No</button></div></div>`}).join('')}</div>`:`<p class="hint">Fill in the earlier steps first.</p>`}
-${cs.length?`<div class="box"><div class="lbl">Loops</div>${cs.map(c=>`<div class="loop"><b>${esc(T(...loopKind(c)))}</b>${c.nodes.map(lb).join(' → ')} → ${lb(c.nodes[0])}</div>`).join('')}</div>`:''}`}
-function s5(){const g=graph(),opts=g.N.filter(n=>n.type!=='outcome');
+${cs.length?`<div class="box"><div class="lbl">Loops</div>${cs.map(c=>`<div class="loop"><b>${esc(T(...loopKind(c)))}</b>${c.nodes.map(id=>esc(lbl(id))).join(' → ')} → ${esc(lbl(c.nodes[0]))}</div>`).join('')}</div>`:''}`}
+function s5(){const opts=graph().N.filter(n=>n.role!=='outcome');
  return`<h2>Where do you want to start?</h2>
 <p class="lead">${T('Pick one thing on the map to work on first.','Pick one thing to work on first.')}</p>
 ${opts.length?`<div class="box"><div class="chips">${opts.map(n=>`<button data-act="focus" data-v="${n.id}" class="${S.plan.focus===n.id?'on':''}">${esc(n.label)}</button>`).join('')}</div></div>`:''}
@@ -264,53 +306,52 @@ ${opts.length?`<div class="box"><div class="chips">${opts.map(n=>`<button data-a
 <label class="lbl">How will ${T('we','you')} know it helped?<input type="text" data-b="plan.measure" value="${esc(S.plan.measure)}" style="margin-top:6px"></label></div>
 <button class="pri" data-act="summary" style="justify-self:start">Summary</button>
 <p class="priv">Nothing leaves this tab. Saved maps are erased when the tab closes, or sooner with Clear.</p>`}
-const SF=[s0,()=>s12('hurts'),()=>s12('helps'),s3,s4,s5];
+const SF=[s0,()=>s12('hurt'),()=>s12('help'),s3,s4,s5];
 function renderPanel(){const p=$('#panel'),same=renderPanel.k===S.step,sc=p.scrollTop;renderPanel.k=S.step;
- const done=[!!S.outcome.label,S.hurts.some(x=>x.label),S.helps.some(x=>x.label),!!(S.primeHurt.label||S.primeHelp.label),Object.keys(S.edges).some(k=>/^o>|>p|^h\d>g/.test(k)&&S.edges[k]),!!S.plan.step];
- p.innerHTML=`<nav class="steps">${STEPS.map((s,i)=>`<button data-act="go" data-v="${i}" title="${esc(T(s[0],s[1]))}"${i===S.step?' aria-current="step"':''} class="${done[i]&&i!==S.step?'done':''}">${i===S.step?`${i+1} · ${esc(T(s[0],s[1]))}`:i+1}</button>`).join('')}</nav>
+ const done=[!!S.outcome.label,live('hurt').length,live('help').length,live('feed').length,Object.keys(S.edges).some(k=>/^o>/.test(k)&&S.edges[k]),!!S.plan.step];
+ p.innerHTML=`<nav class="steps">${STEPS.map((s,i)=>`<button data-act="go" data-v="${i}" title="${esc(s)}"${i===S.step?' aria-current="step"':''} class="${done[i]&&i!==S.step?'done':''}">${i===S.step?`${i+1} · ${esc(s)}`:i+1}</button>`).join('')}</nav>
  <div class="body">${SF[S.step]()}</div>
  <div class="nav"><button data-act="go" data-v="${S.step-1}"${S.step?'':' style="visibility:hidden"'}>← Back</button>${S.step<5?`<button class="pri" data-act="go" data-v="${S.step+1}">Next →</button>`:''}</div>`;
  p.scrollTop=same?sc:0}
-function render(){$('#m-adult').setAttribute('aria-pressed',S.meta.mode==='adult');$('#m-teen').setAttribute('aria-pressed',S.meta.mode==='teen');$('#who').textContent=S.meta.name;renderPanel();drawMap();renderInsp();legend()}
+function prep(){if(S.step===1)ensureOne('hurt');if(S.step===2)ensureOne('help')}
+function render(){prep();$('#m-adult').setAttribute('aria-pressed',S.meta.mode==='adult');$('#m-teen').setAttribute('aria-pressed',S.meta.mode==='teen');$('#who').textContent=S.meta.name;renderPanel();drawMap();renderInsp();legend()}
 
 /* ---------- example ---------- */
-function example(){const m=S.meta.mode;S=blank(m);S.meta.name='Sample';
- Object.assign(S.outcome,{label:T('Feel close to my kids again','Actually enjoy school again'),lv:'people'});
- S.hurts[0]={label:T('Snapping when I’m stressed','Thinking I’ll fail anyway'),lv:'mind'};S.hurts[1]={label:T('Poor sleep','Up late on my phone'),lv:'body'};
- S.helps[0]={label:T('Walking after work','Shooting hoops'),lv:'body'};S.helps[1]={label:T('Sunday dinners','Lunch with friends'),lv:'people'};
- S.primeHurt={label:T('Long days with no break','Group chat drama'),lv:'people',to:'h0'};S.primeHelp={label:T('Shoes by the door','Friend texts first'),lv:'people',to:'g0'};
- Object.assign(S.edges,{'h0>o':-7,'h1>o':-4,'g0>o':5,'g1>o':7,'o>h0':-5,'g0>pg':4})}
+function example(){const m=S.meta.mode;S=blank(m);S.meta.name='Sample';S.outcome.label=T('Feel close to my kids again','Actually enjoy school again');
+ const mk=(role,label,to)=>{const it=addItem(role,to);it.label=label;reclass(it);if(it.ask){it.ask=false}return it};
+ const h1=mk('hurt',T('Snapping when I’m stressed','Thinking I’ll fail anyway')),h2=mk('hurt',T('Poor sleep','Staying up late on my phone')),h3=mk('hurt',T('Feeling guilty after','Feeling sick before class'));
+ const g1=mk('help',T('Walking after work','Shooting hoops')),g2=mk('help',T('Sunday dinners with the kids','Lunch with friends'));
+ const f1=mk('feed',T('Long days with no break','Group chat drama'),h1.id),f2=mk('feed',T('Shoes by the door','A friend texts first'),g1.id);
+ Object.assign(S.edges,{[h1.id+'>o']:-7,[h2.id+'>o']:-4,[h3.id+'>o']:-5,[g1.id+'>o']:5,[g2.id+'>o']:7,['o>'+h1.id]:-5,[h1.id+'>'+h3.id]:6,[g1.id+'>'+f2.id]:4})}
 
 /* ---------- modals ---------- */
 function openModal(h){$('#dlg').innerHTML=h;$('#modal').classList.add('show')}
 function closeModal(){$('#modal').classList.remove('show')}
-function summaryParts(){const g=graph(),lb=id=>getP(PATH[id]).label,cs=cycles(g.N,g.E).filter(c=>c.edges.length>1);
- const list=ids=>ids.filter(id=>g.has[id]).map(lb);
- return{g,cs,lb,out:S.outcome.label,hurts:list(['h0','h1']),helps:list(['g0','g1']),ph:g.has.ph?`${lb('ph')} → ${lb(phTo(g.has))}`:'',pg:g.has.pg?`${lb('pg')} → ${lb(pgTo(g.has))}`:'',focus:g.has[S.plan.focus]?lb(S.plan.focus):''}}
-function summary(){const s=summaryParts();const svg=$('#map').cloneNode(true);svg.removeAttribute('id');svg.querySelectorAll('.hit').forEach(e=>e.remove());svg.querySelectorAll('.sel').forEach(e=>e.classList.remove('sel'));
- const sec=(h,b)=>b?`<section><h3>${h}</h3>${b}</section>`:'';
+const withCat=i=>i.label+(i.cat?` (${catName(i.cat).toLowerCase()})`:'');
+function summary(){const g=graph(),cs=cycles(g.N,g.E),svg=$('#map').cloneNode(true);svg.removeAttribute('id');svg.querySelectorAll('.hit').forEach(e=>e.remove());svg.querySelectorAll('.sel').forEach(e=>e.classList.remove('sel'));
+ const sec=(h,b)=>b?`<section><h3>${h}</h3>${b}</section>`:'',ul=a=>a.length?`<ul>${a.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'';
+ const feeds=live('feed').filter(f=>g.has[f.id]).map(f=>`${withCat(f)} → ${lbl(f.to)}`);
  openModal(`<div class="hd"><h2>${T('PLAN summary','My PLAN')}</h2><div style="display:flex;gap:8px"><button class="pri" data-act="copysum">Copy as text</button><button data-act="close">Close</button></div></div>
  <div class="sum"><p class="hint">${esc([S.meta.name,S.meta.date].filter(Boolean).join(' · '))}</p>
- ${sec(T('Outcome','What I want'),s.out?`<p>${esc(s.out)}</p>`:'')}
- ${s.g.N.length?`<section>${svg.outerHTML}</section>`:''}
- ${sec(T('Gets in the way','Gets in the way'),s.hurts.length?`<ul>${s.hurts.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'')}
- ${sec(T('Helps','Helps'),s.helps.length?`<ul>${s.helps.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'')}
- ${sec(T('What feeds them','What feeds them'),(s.ph||s.pg)?`<ul>${[s.ph,s.pg].filter(Boolean).map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'')}
- ${sec(T('Loops','Loops'),s.cs.length?`<ul>${s.cs.map(c=>`<li><b>${esc(T(...loopKind(c)))}</b>: ${esc(c.nodes.map(s.lb).join(' → ')+' → '+s.lb(c.nodes[0]))}</li>`).join('')}</ul>`:'')}
- ${sec(T('Where to start','Where to start'),(s.focus||S.plan.step||S.plan.measure)?`<p>${s.focus?`<b>${esc(s.focus)}</b><br>`:''}${S.plan.step?`${T('Small step','Small step')}: ${esc(S.plan.step)}<br>`:''}${S.plan.measure?`${T('How we’ll know','How I’ll know')}: ${esc(S.plan.measure)}`:''}</p>`:'')}</div>`)}
-function summaryText(){const s=summaryParts(),L=['PLAN'+(S.meta.name?' · '+S.meta.name:'')+' · '+S.meta.date,''];
- if(s.out)L.push(T('Outcome','What I want')+': '+s.out);if(s.hurts.length)L.push(T('Gets in the way','Gets in the way')+': '+s.hurts.join('; '));if(s.helps.length)L.push(T('Helps','Helps')+': '+s.helps.join('; '));
- if(s.ph||s.pg)L.push(T('What feeds them','What feeds them')+': '+[s.ph,s.pg].filter(Boolean).join('; '));
- s.cs.forEach(c=>L.push(T(...loopKind(c))+': '+c.nodes.map(s.lb).join(' → ')+' → '+s.lb(c.nodes[0])));
- if(s.focus)L.push(T('Where to start','Where to start')+': '+s.focus);if(S.plan.step)L.push(T('Small step','Small step')+': '+S.plan.step);if(S.plan.measure)L.push(T('How we’ll know','How I’ll know')+': '+S.plan.measure);return L.join('\n')}
+ ${sec(T('Wants to be different','What I want'),S.outcome.label?`<p>${esc(S.outcome.label)}</p>`:'')}
+ ${g.N.length?`<section>${svg.outerHTML}</section>`:''}
+ ${sec('Gets in the way',ul(live('hurt').map(withCat)))}${sec('Helps',ul(live('help').map(withCat)))}${sec('What sets them off',ul(feeds))}
+ ${sec('Loops',cs.length?`<ul>${cs.map(c=>`<li><b>${esc(T(...loopKind(c)))}</b>: ${esc(c.nodes.map(lbl).join(' → ')+' → '+lbl(c.nodes[0]))}</li>`).join('')}</ul>`:'')}
+ ${sec('Where to start',(S.plan.focus||S.plan.step||S.plan.measure)?`<p>${S.plan.focus&&lbl(S.plan.focus)?`<b>${esc(lbl(S.plan.focus))}</b><br>`:''}${S.plan.step?`Small step: ${esc(S.plan.step)}<br>`:''}${S.plan.measure?`How we’ll know: ${esc(S.plan.measure)}`:''}</p>`:'')}</div>`)}
+function summaryText(){const g=graph(),cs=cycles(g.N,g.E),L=['PLAN'+(S.meta.name?' · '+S.meta.name:'')+' · '+S.meta.date,''];
+ if(S.outcome.label)L.push('Wants to be different: '+S.outcome.label);
+ const add=(h,a)=>{if(a.length){L.push('',h+':');a.forEach(x=>L.push('  • '+x))}};
+ add('Gets in the way',live('hurt').map(withCat));add('Helps',live('help').map(withCat));add('What sets them off',live('feed').filter(f=>g.has[f.id]).map(f=>`${withCat(f)} → ${lbl(f.to)}`));
+ add('Loops',cs.map(c=>T(...loopKind(c))+': '+c.nodes.map(lbl).join(' → ')+' → '+lbl(c.nodes[0])));
+ if(S.plan.focus||S.plan.step||S.plan.measure){L.push('','Where to start: '+(lbl(S.plan.focus)||''));if(S.plan.step)L.push('  Small step: '+S.plan.step);if(S.plan.measure)L.push('  How we’ll know: '+S.plan.measure)}
+ return L.join('\n')}
 function savedList(){const list=Object.entries(store.saved).sort((a,b)=>b[1].at.localeCompare(a[1].at));
  openModal(`<div class="hd"><h2>Saved in this tab</h2><button data-act="close">Close</button></div>
- <p class="priv">${T('These live only in this browser tab and are erased when it closes.','Saved only in this tab. Closing it erases them.')}</p>
+ <p class="priv">These live only in this browser tab and are erased when it closes.</p>
  <div class="saved">${list.length?list.map(([k,v])=>`<div class="it"><span>${esc(v.name)}</span><button data-act="open" data-k="${esc(k)}">Open</button><button data-act="del" data-k="${esc(k)}">Delete</button></div>`).join(''):`<p class="hint">Nothing saved yet. Use Save at the top.</p>`}</div>
  <div style="display:flex;gap:8px;flex-wrap:wrap"><button data-act="new">New blank map</button><button data-act="wipe">${UI.wipe?'Tap again to erase everything':'Erase everything in this tab'}</button></div>`)}
 async function copy(t,m){try{await navigator.clipboard.writeText(t);toast(m)}catch(e){toast('Copy was blocked by the browser')}}
 function wipeScreen(){stopMic();const m=S.meta.mode;S=blank(m);hist=[];UI.sel=UI.selE=null;save();render()}
-
 /* ---------- on-device voice (audio never leaves the computer) ---------- */
 let D=null;
 function localSpeech(){const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R)return null;
@@ -342,9 +383,11 @@ document.addEventListener('focusin',e=>{if(e.target.matches('#panel input[type=t
 document.addEventListener('input',e=>{const t=e.target;
  if(t.dataset.b){if(!UI.typing){pushHist();UI.typing=true}setP(t.dataset.b,t.value);save();drawMap();if(t.dataset.b==='meta.name')$('#who').textContent=t.value}
  if(t.dataset.edge){if(!UI.typing){pushHist();UI.typing=true}S.edges[t.dataset.edge]=+t.dataset.sign*+t.value;t.nextElementSibling.textContent=t.value+'/10';save();drawMap()}
- if(t.id==='i-label'){if(!UI.typing){pushHist();UI.typing=true}getP(PATH[UI.sel]).label=t.value;save();drawMap()}
+ if(t.dataset.item){if(!UI.typing){pushHist();UI.typing=true}const it=IT(t.dataset.item);it.label=t.value;reclass(it);const c=$('#cat-'+it.id);if(c)c.innerHTML=catLine(it);save();drawMap()}
+ if(t.id==='i-label'){if(!UI.typing){pushHist();UI.typing=true}if(UI.sel==='o')S.outcome.label=t.value;else{const it=IT(UI.sel);it.label=t.value;reclass(it)}save();drawMap()}
  if(t.id==='i-w'){if(!UI.typing){pushHist();UI.typing=true}S.edges[UI.selE]=+t.value;t.nextElementSibling.textContent=fmtW(t.value);save();drawMap()}});
-document.addEventListener('change',e=>{UI.typing=false;if(e.target.dataset.b||e.target.dataset.edge||e.target.id==='i-label')renderPanel()});
+document.addEventListener('change',e=>{UI.typing=false;const t=e.target;
+ if(t.dataset.item){const it=IT(t.dataset.item),c=$('#card-'+t.dataset.item);}});
 document.addEventListener('keydown',e=>{const f=/INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!f){e.preventDefault();undo()}
  if(e.key==='Escape'){closeModal();UI.sel=UI.selE=null;drawMap();renderInsp()}
@@ -354,8 +397,12 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
 function act(a,d,b){switch(a){
  case'mode':S.meta.mode=d.v;save();render();break;
  case'undo':undo();break;
- case'go':S.step=Math.max(0,Math.min(5,+d.v));UI.sel=UI.selE=null;save();renderPanel();renderInsp();break;
- case'to':commit(()=>setP(d.p,d.v));break;
+ case'go':S.step=Math.max(0,Math.min(5,+d.v));UI.sel=UI.selE=null;UI.catOpen=null;prep();save();renderPanel();drawMap();renderInsp();break;
+ case'add':{let it;commit(()=>{it=addItem(d.v)});const el=document.querySelector(`[data-item="${it.id}"]`);if(el)el.focus();break}
+ case'addfeed':{let it;commit(()=>{it=addItem('feed',d.to)});const el=document.querySelector(`[data-item="${it.id}"]`);if(el)el.focus();break}
+ case'rm':commit(()=>delItem(d.id));break;
+ case'cat':UI.catOpen=null;commit(()=>{const it=IT(d.id);it.cat=d.v;it.set=true;it.ask=false});break;
+ case'catedit':UI.catOpen=d.id;renderPanel();break;
  case'yn':commit(()=>{if(+d.v)S.edges[d.k]=+d.v;else delete S.edges[d.k]});break;
  case'focus':commit(()=>S.plan.focus=S.plan.focus===d.v?'':d.v);break;
  case'example':commit(example);break;
@@ -371,7 +418,7 @@ function act(a,d,b){switch(a){
  case'wipe':if(!UI.wipe){UI.wipe=true;savedList();break}UI.wipe=false;store.saved={};wipeScreen();closeModal();toast('Everything in this tab was erased');break;
  case'clear':{const c=$('#clearbtn');if(!UI.clearArm){UI.clearArm=true;c.textContent='Tap again to clear';clearTimeout(UI.ct);UI.ct=setTimeout(()=>{UI.clearArm=false;c.textContent='Clear'},3500);break}UI.clearArm=false;c.textContent='Clear';wipeScreen();toast('Cleared');break}
  case'speak':if(!D){vstat(VMSG['no-local'],true);break}if(b.classList.contains('on')){D.stop();micState('idle')}else D.start(intoField,micState,partial).catch(e=>micState('error',(e&&e.code)||'no-local'));break;
- case'idel':{const id=UI.sel;UI.sel=null;commit(()=>{const o=getP(PATH[id]);o.label='';delete S.pos[id]});break}
+ case'idel':{const id=UI.sel;UI.sel=null;commit(()=>delItem(id));break}
  case'iedel':{const k=UI.selE;UI.selE=null;commit(()=>S.edges[k]=0);break}
  case'iclose':UI.sel=UI.selE=null;drawMap();renderInsp();break}}
 
