@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PLAN</title>
-<meta name="claude:search" content="A simple guided tool for beginning a PLAN (Perceived Life Analysis Network) with a client: one outcome, one or two things that get in the way, one or two that help, what feeds each, and possible loops. Builds a color-coded network map with arrows that show what increases or decreases what. Adult and teen wording, on-device voice typing, nothing saved beyond the browser tab.">
+<meta name="claude:search" content="A guided tool for building a PLAN (Perceived Life Analysis Network) with a client: the main problem, what comes before and after it, feedback loops, what helps and what blocks it, and a check for missing EEMM domains. Builds a color-coded network map with arrows that show what increases or decreases what. Adult and teen wording, on-device voice typing, nothing saved beyond the browser tab.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Nunito+Sans:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -89,6 +89,17 @@ main{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);height:cal
 .ask .chips button,.box .chips button[data-act=cat]{min-height:36px;padding:4px 11px;font-size:14px;border-radius:999px}
 .chips button[data-act=cat].on{background:var(--c);border-color:var(--c);color:#fff}
 .tgt{display:grid;gap:10px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+.body h3{font-size:19px;margin-top:6px}
+.addb{justify-self:start}
+.qn{display:grid;gap:6px;padding:4px 0}
+.lk.up{background:color-mix(in srgb,var(--pos) 16%,var(--card));border-color:var(--pos);color:var(--pos);font-weight:700}
+.lk.down{background:color-mix(in srgb,var(--neg) 14%,var(--card));border-color:var(--neg);color:var(--neg);font-weight:700}
+.chips .lk{min-height:36px;padding:4px 11px;font-size:14px;border-radius:999px}
+details.links summary{cursor:pointer;font-weight:700;font-size:14px;color:var(--mut);min-height:32px;display:flex;align-items:center}
+details.links{display:grid;gap:6px}
+.why{margin:0;font-size:15px;border-left:4px solid var(--acc);padding:2px 0 2px 10px}
+.pmap .node.tgt rect{stroke-width:4.5}
+.pmap .dim{opacity:.2}
 .priv{font-size:14px;color:var(--mut);margin:0}
 @media(max-width:860px){main{grid-template-columns:minmax(0,1fr);height:auto}#panel{border-right:0;order:2}#mapwrap{order:1;height:58vh;min-height:380px}}
 </style>
@@ -162,26 +173,24 @@ main{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);height:cal
 
 <script>
 (()=>{
-const KEY='plan-tool-v3';
+const KEY='plan-tool-v4';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
-function blank(mode){return{v:3,meta:{name:'',date:today(),mode:mode||'adult'},outcome:{label:''},items:[],nid:1,edges:{},pos:{},plan:{focus:'',step:'',measure:''},step:0}}
-try{['plan-tool-v1','plan-tool-v2'].forEach(k=>{localStorage.removeItem(k);sessionStorage.removeItem(k)})}catch(e){}
+function blank(mode){return{v:4,meta:{name:'',date:today(),mode:mode||'adult'},nodes:[],nid:1,edges:{},pos:{},plan:{focus:'',step:'',measure:''},step:0}}
+try{['plan-tool-v1','plan-tool-v2','plan-tool-v3'].forEach(k=>{localStorage.removeItem(k);sessionStorage.removeItem(k)})}catch(e){}
 let store={cur:null,saved:{}};
 try{const r=sessionStorage.getItem(KEY);if(r)store=Object.assign(store,JSON.parse(r))}catch(e){}
 let S=store.cur?Object.assign(blank(),store.cur):blank();
 let hist=[];
-const UI={sel:null,selE:null,typing:false,field:null,listening:false,clearArm:false,wipe:false,catOpen:null};
+const UI={sel:null,selE:null,typing:false,field:null,listening:false,clearArm:false,wipe:false,catOpen:null,links:{}};
 function save(){store.cur=S;try{sessionStorage.setItem(KEY,JSON.stringify(store))}catch(e){}}
 function pushHist(){hist.push(JSON.stringify(S));if(hist.length>100)hist.shift()}
-function commit(fn){pushHist();fn();save();render()}
+function commit(fn){pushHist();fn();autoLinks();save();render()}
 function undo(){if(!hist.length)return toast('Nothing to undo');S=JSON.parse(hist.pop());save();render()}
 const T=(a,t)=>S.meta.mode==='teen'?t:a;
 function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',2600)}
 const q=s=>'“'+esc(s)+'”';
-
-/* ---------- categories: guessed from the words, no AI ---------- */
 const CATS={affect:['Affect','Feelings'],cognition:['Cognition','Thoughts'],attention:['Attention','Focus'],self:['Self','How I see myself'],motivation:['Motivation','What drives me'],behavior:['Overt behavior','What I do'],biology:['Biology','Body'],social:['Social','People'],context:['Context','What’s going on']};
 const CC={affect:'#9b4fb5',cognition:'#2e9e5b',attention:'#e07a1f',self:'#3b8fd4',motivation:'#d99a12',behavior:'#14998a',biology:'#d9674f',social:'#34507a',context:'#d6455d'};
 const catName=k=>CATS[k]?T(...CATS[k]):'';
@@ -193,10 +202,10 @@ const KW={
  motivation:[' want',' care about',' motivat',' don\'t care',' no point',' give up',' goal',' value',' matter',' reward',' interest',' lazy',' drive',' bother',' purpose',' meaning',' looking forward',' wish',' dream',' hope to',' important to'],
  behavior:[' skip',' avoid',' scroll',' drink',' smok',' vap',' yell',' snap',' walk',' run ',' running',' exercis',' work out',' workout',' play',' gaming',' video game',' isolat',' hide',' hiding',' cancel',' procrastinat',' texting',' text ',' call ',' cook',' reading',' draw',' journal',' meditat',' leave',' quit',' sleep in',' stay in',' stay home',' stay up',' up late',' binge',' shop',' clean',' practice',' go to',' going to',' hang out',' hoops',' shoot',' lift',' yoga',' pray',' writ',' talk to',' talking',' ask ',' say no',' argu',' fight',' storm off',' shut down',' lash out',' pick at',' check',' go out',' show up',' join'],
  biology:[' sleep',' tired',' fatigue',' exhaust',' energy',' pain',' headache',' sick',' stomach',' nause',' eat',' food',' hungry',' appetite',' heart',' sweat',' shak',' tense',' tension',' ill ',' period',' meds',' medication',' caffeine',' coffee',' body',' insomnia',' nap',' hormon',' breath',' ache',' sore',' knee',' injur',' dizzy',' weight',' hurt my',' my back',' genetic',' adhd'],
- context:[' test',' exam',' school',' class',' homework',' grade',' work',' job',' deadline',' morning',' night',' weekend',' monday',' sunday',' holiday',' home',' bill',' money',' commute',' long day',' busy',' schedule',' meeting',' traffic',' when ',' after ',' before ',' days',' week',' winter',' house',' room',' phone',' news',' social media',' shoes',' door',' break',' place',' weather',' car ',' neighborhood',' culture'],
+ context:[' test',' exam',' school',' class',' homework',' grade',' work',' job',' deadline',' morning',' night',' weekend',' monday',' sunday',' holiday',' home',' bill',' money',' commute',' long day',' busy',' schedule',' meeting',' traffic',' days',' winter',' house',' room',' phone',' news',' social media',' shoes',' door',' break',' place',' weather',' car ',' neighborhood',' culture'],
  social:[' mom',' dad',' mother',' father',' parent',' friend',' boss',' coworker',' co-worker',' teacher',' partner',' wife',' husband',' kid',' son',' daughter',' family',' sister',' brother',' sibling',' boyfriend',' girlfriend',' people',' group chat',' peer',' coach',' team',' classmate',' roommate',' grand',' together',' relationship',' dinner',' lunch with',' alone',' lonely',' someone',' everyone',' them ',' others',' bully']};
 function classify(text){const t=' '+String(text||'').toLowerCase().replace(/[’‘]/g,"'").replace(/[^a-z0-9' -]/g,' ')+' ',sc={};
- for(const k in KW)sc[k]=KW[k].reduce((n,w)=>n+(t.includes(w)?1:0),0);
+ const WT={affect:1.5,cognition:1.3,self:1.5,attention:1.3,motivation:1.2};for(const k in KW)sc[k]=KW[k].reduce((n,w)=>n+(t.includes(w)?1:0),0)*(WT[k]||1);
  const first=t.trim().split(' ')[0]||'';
  if(/ing$/.test(first)&&!/^(feeling|thinking|being|nothing|something|everything|morning|evening|ring|king|thing)$/.test(first))sc.behavior+=2;
  if(/^(my|i'm|im)$/.test(first)&&/ (worth|enough|failure|loser|myself|self)/.test(t))sc.self+=1;
@@ -204,154 +213,188 @@ function classify(text){const t=' '+String(text||'').toLowerCase().replace(/[’
  if(/^(not|no|never|can't|cant)$/.test(first))sc.cognition+=1;
  const r=Object.entries(sc).sort((a,b)=>b[1]-a[1]);
  return{cat:r[0][1]?r[0][0]:'',sure:r[0][1]>0&&r[0][1]-r[1][1]>=1}}
-function reclass(it){if(it.set)return;const c=classify(it.label);it.cat=c.cat;it.ask=!!it.label.trim()&&!c.sure}
+function reclass(n){if(n.set||n.role==='outcome')return;const c=classify(n.label);if(!c.sure&&n.pre){n.cat=n.pre;n.ask=false;return}n.cat=c.cat;n.ask=!!n.label.trim()&&!c.sure}
 
-/* ---------- items ---------- */
-const byRole=r=>S.items.filter(i=>i.role===r);
-const live=r=>byRole(r).filter(i=>i.label.trim());
-const IT=id=>S.items.find(i=>i.id===id);
-function addItem(role,to){const it={id:'i'+S.nid++,role,label:'',cat:'',set:false,ask:false,to:to||''};S.items.push(it);return it}
-function ensureOne(role){if(!byRole(role).length)addItem(role)}
-function delItem(id){S.items=S.items.filter(i=>i.id!==id&&i.to!==id);for(const k in S.edges)if(k.split('>').includes(id))delete S.edges[k];delete S.pos[id];if(S.plan.focus===id)S.plan.focus=''}
-const lbl=id=>id==='o'?S.outcome.label:(IT(id)||{}).label||'';
-
-/* ---------- graph ---------- */
-function graph(){const N=[],E=[],has={},base={};
- if(S.outcome.label.trim()){N.push({id:'o',label:S.outcome.label.trim(),role:'outcome'});has.o=1}
- S.items.forEach(i=>{if(i.label.trim()&&(i.role!=='feed'||IT(i.to)&&IT(i.to).label.trim())){N.push({id:i.id,label:i.label.trim(),role:i.role,cat:i.cat});has[i.id]=1}});
- S.items.forEach(i=>{if(!has[i.id])return;if(i.role==='hurt')base[i.id+'>o']=-6;if(i.role==='help')base[i.id+'>o']=6;if(i.role==='feed')base[i.id+'>'+i.to]=5});
- const keys=new Set([...Object.keys(base),...Object.keys(S.edges)]);
- keys.forEach(k=>{const[f,t]=k.split('>');if(!has[f]||!has[t])return;const w=k in S.edges?S.edges[k]:base[k];if(w)E.push({f,t,w,k})});
- return{N,E,has}}
+/* ---------- nodes and links ---------- */
+const NODE=id=>S.nodes.find(n=>n.id===id);
+const has=id=>{const n=NODE(id);return!!(n&&n.label.trim())};
+const lbl=id=>(NODE(id)||{}).label||'';
+const ofRole=r=>S.nodes.filter(n=>n.role===r);
+const liveRole=r=>ofRole(r).filter(n=>n.label.trim());
+const target=()=>ofRole('target')[0];
+const outcome=()=>ofRole('outcome')[0];
+function addNode(role,ref){const n={id:'n'+S.nid++,role,label:'',cat:'',set:false,ask:false,ref:ref||''};S.nodes.push(n);return n}
+function ensure(role){if(!ofRole(role).length)addNode(role)}
+function delNode(id){S.nodes=S.nodes.filter(n=>n.id!==id);S.nodes.forEach(n=>{if(n.ref===id)n.ref=''});for(const k in S.edges)if(k.split('>').includes(id))delete S.edges[k];delete S.pos[id];if(S.plan.focus===id)S.plan.focus=''}
+function link(f,t,w){const k=f+'>'+t;if(!(k in S.edges))S.edges[k]=w}
+/* arrows each step creates on its own; removing one later sets it to 0 so it stays removed */
+function autoLinks(){const t=target(),o=outcome();if(!t||!has(t.id))return;
+ if(o&&has(o.id))link(t.id,o.id,-6);
+ S.nodes.forEach(n=>{if(!has(n.id))return;
+  if(n.role==='before')link(n.id,t.id,6);
+  if(n.role==='after')link(t.id,n.id,6);
+  if(n.role==='between'&&has(n.ref)){link(n.ref,n.id,6);link(n.id,t.id,5)}
+  if(n.role==='help')link(n.id,t.id,-5);
+  if(n.role==='barrier'&&has(n.ref))link(n.id,n.ref,-5)})}
+function graph(){const N=S.nodes.filter(n=>n.label.trim()),ok={};N.forEach(n=>ok[n.id]=1);const E=[];
+ for(const k in S.edges){const w=S.edges[k],[f,t]=k.split('>');if(w&&ok[f]&&ok[t])E.push({f,t,w,k})}return{N,E,ok}}
 function cycles(N,E){const out={};E.forEach(e=>(out[e.f]=out[e.f]||[]).push(e));const ix={};N.forEach((n,i)=>ix[n.id]=i);const res=[];
- for(const n of N){const s=n.id,path=[s],es=[];const dfs=u=>{if(res.length>40)return;for(const e of out[u]||[]){const v=e.t;if(v===s)res.push({nodes:[...path],edges:[...es,e]});else if(ix[v]>ix[s]&&!path.includes(v)&&path.length<5){path.push(v);es.push(e);dfs(v);path.pop();es.pop()}}};dfs(s)}
- return res.filter(c=>c.edges.length>1).map(c=>({...c,sign:c.edges.reduce((p,e)=>p*Math.sign(e.w),1)}))}
-function loopKind(c){if(c.sign<0)return['Balancing','Balancing'];const bad=c.nodes.some(id=>{const i=IT(id);return i&&(i.role==='hurt'||(i.role==='feed'&&IT(i.to)&&IT(i.to).role==='hurt'))});return bad?['Keeps the problem going','Keeps you stuck']:['Keeps the good stuff going','Keeps the good stuff going']}
+ for(const n of N){const s=n.id,path=[s],es=[];const dfs=u=>{if(res.length>60)return;for(const e of out[u]||[]){const v=e.t;if(v===s)res.push({nodes:[...path],edges:[...es,e]});else if(ix[v]>ix[s]&&!path.includes(v)&&path.length<6){path.push(v);es.push(e);dfs(v);path.pop();es.pop()}}};dfs(s)}
+ return res.map(c=>({...c,sign:c.edges.reduce((p,e)=>p*Math.sign(e.w),1),str:c.edges.reduce((p,e)=>p+Math.abs(e.w),0)/c.edges.length})).sort((a,b)=>a.nodes.length-b.nodes.length||b.str-a.str)}
+function loopKind(c){if(c.sign<0)return['Balancing loop','Settles itself down'];const t=target();return c.nodes.includes(t&&t.id)||c.nodes.some(id=>{const n=NODE(id);return n&&['before','after','between','barrier'].includes(n.role)})?['Keeps the problem going','Keeps you stuck']:['Keeps the good stuff going','Keeps the good stuff going']}
+function leverage(){const{N,E}=graph(),cs=cycles(N,E).filter(c=>c.sign>0),out=[];
+ N.forEach(n=>{const inP=E.filter(e=>e.t===n.id&&e.w>0),inN=E.filter(e=>e.t===n.id&&e.w<0),outE=E.filter(e=>e.f===n.id),loops=cs.filter(c=>c.nodes.includes(n.id)).length;
+  let why='';const nm=q(n.label);
+  if(n.role==='help'&&inN.length)why=T(`${nm} helps, but ${inN.map(e=>q(lbl(e.f))).join(' and ')} ${inN.length>1?'keep':'keeps'} it down. Clearing that may matter more than “doing more of it.”`,`${nm} helps, but ${inN.map(e=>q(lbl(e.f))).join(' and ')} ${inN.length>1?'get':'gets'} in the way of it.`);
+  else if(loops&&outE.length>=2&&n.role!=='target')why=T(`${nm} sits in ${loops} loop${loops>1?'s':''} and affects ${outE.length} things. Changing it could ripple.`,`${nm} is part of ${loops} loop${loops>1?'s':''} and affects ${outE.length} things. Changing it could help a lot.`);
+  else if(inP.length>=3)why=T(`${nm} is pushed up by ${inP.length} things. Going straight at it means pushing against all of them.`,`${nm} has ${inP.length} things pushing it up. It might be easier to start with one of those.`);
+  if(why)out.push({id:n.id,why,score:loops*3+outE.length+(n.role==='help'?inN.length*2:0)})});
+ return out.sort((a,b)=>b.score-a.score).slice(0,3)}
 
 /* ---------- map ---------- */
 function wrap(t,n){const w=String(t).split(/\s+/),L=[];let c='';for(const x of w){if((c+' '+x).trim().length>n&&c){L.push(c);c=x}else c=(c+' '+x).trim()}if(c)L.push(c);if(L.length>3){L.length=3;L[2]=L[2].slice(0,n-1)+'…'}return L}
-const box=n=>{const o=n.role==='outcome',L=wrap(n.label,o?16:19);return{L,w:o?220:200,h:o?34+L.length*20:40+L.length*20}};
-function layout(N){const P={},has={};N.forEach(n=>has[n.id]=1);let y=70;const gap=100,col=[];
- live('hurt').forEach(i=>{if(has[i.id]){P[i.id]=[560,y];col.push(y);y+=gap}});if(col.length)y+=30;
- live('help').forEach(i=>{if(has[i.id]){P[i.id]=[560,y];col.push(y);y+=gap}});
- if(has.o)P.o=[920,col.length?(col[0]+col[col.length-1])/2:300];
- const fs=live('feed').filter(i=>has[i.id]),grp={};fs.forEach(f=>(grp[f.to]=grp[f.to]||[]).push(f));
- const want=[];for(const t in grp)grp[t].forEach((f,k,a)=>want.push([f.id,(P[t]||[0,300])[1]+(k-(a.length-1)/2)*95]));
- want.sort((a,b)=>a[1]-b[1]);let last=-1e9;want.forEach(([id,wy])=>{const yy=Math.max(wy,last+95);P[id]=[200,yy];last=yy});
- N.forEach(n=>{if(S.pos[n.id])P[n.id]=S.pos[n.id];if(!P[n.id])P[n.id]=[560,y]});return P}
-function viewFor(N,P){if(!N.length)return[0,0,1000,680];let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;N.forEach(n=>{const{w,h}=box(n),[x,y]=P[n.id];x0=Math.min(x0,x-w/2);y0=Math.min(y0,y-h/2);x1=Math.max(x1,x+w/2);y1=Math.max(y1,y+h/2)});
- const w=Math.max(1000,x1-x0+120),h=Math.max(640,y1-y0+150);return[Math.round((x0+x1)/2-w/2),Math.round((y0+y1)/2-h/2+25),Math.round(w),Math.round(h)]}
+const box=n=>{const o=n.role==='outcome',L=wrap(n.label,19);return{L,w:o?220:200,h:o?34+L.length*20:40+L.length*20}};
+function seed(n){const P=S.pos,t=target(),tp=t&&P[t.id]||[500,330],rp=n.ref&&P[n.ref];
+ return{target:[500,330],outcome:[tp[0],tp[1]-200],before:[tp[0]-310,tp[1]],after:[tp[0]+310,tp[1]],between:rp?[(rp[0]+tp[0])/2+40,Math.max(rp[1],tp[1])+170]:[tp[0]+200,tp[1]+180],help:[tp[0],tp[1]+230],barrier:rp?[rp[0]-280,rp[1]+40]:[tp[0]-280,tp[1]+230],other:[tp[0]-250,tp[1]-180]}[n.role]}
+function overlaps(x,y,n,ignore){const b=box(n);return S.nodes.some(m=>{if(m.id===ignore||!S.pos[m.id]||!m.label.trim())return false;const[mx,my]=S.pos[m.id],c=box(m);return Math.abs(mx-x)<(b.w+c.w)/2+24&&Math.abs(my-y)<(b.h+c.h)/2+18})}
+function place(n){const[x0,y0]=seed(n);for(let r=0;r<900;r+=30)for(let a=0;a<12;a++){const x=Math.round(x0+r*1.3*Math.cos(a*Math.PI/6)),y=Math.round(y0+r*Math.sin(a*Math.PI/6));if(!overlaps(x,y,n,n.id)){S.pos[n.id]=[x,y];return}}S.pos[n.id]=[x0,y0]}
+function arrange(){const{N,E}=graph(),P={};S.pos={};N.forEach(n=>{place(n);P[n.id]=[...S.pos[n.id]]});
+ for(let it=0;it<220;it++){const F={};N.forEach(n=>F[n.id]=[0,0]);
+  for(let i=0;i<N.length;i++)for(let j=i+1;j<N.length;j++){const a=P[N[i].id],b=P[N[j].id];let dx=a[0]-b[0],dy=a[1]-b[1],d=Math.hypot(dx,dy)||1;const f=60000/(d*d);F[N[i].id][0]+=dx/d*f;F[N[i].id][1]+=dy/d*f*1.4;F[N[j].id][0]-=dx/d*f;F[N[j].id][1]-=dy/d*f*1.4}
+  E.forEach(e=>{const a=P[e.f],b=P[e.t];const dx=b[0]-a[0],dy=b[1]-a[1],d=Math.hypot(dx,dy)||1,f=(d-280)*.05;F[e.f][0]+=dx/d*f;F[e.f][1]+=dy/d*f;F[e.t][0]-=dx/d*f;F[e.t][1]-=dy/d*f});
+  N.forEach(n=>{const s=S.pos[n.id];F[n.id][0]+=(s[0]-P[n.id][0])*.02;F[n.id][1]+=(s[1]-P[n.id][1])*.02;const c=Math.max(-30,Math.min(30,F[n.id][0])),d=Math.max(-30,Math.min(30,F[n.id][1]));P[n.id][0]+=c;P[n.id][1]+=d})}
+ for(let it=0;it<60;it++)for(let i=0;i<N.length;i++)for(let j=i+1;j<N.length;j++){const a=P[N[i].id],b=P[N[j].id],A=box(N[i]),B=box(N[j]),ox=(A.w+B.w)/2+24-Math.abs(a[0]-b[0]),oy=(A.h+B.h)/2+18-Math.abs(a[1]-b[1]);if(ox>0&&oy>0){if(ox<oy){const s=a[0]<b[0]?-1:1;a[0]+=s*ox/2;b[0]-=s*ox/2}else{const s=a[1]<b[1]?-1:1;a[1]+=s*oy/2;b[1]-=s*oy/2}}}
+ N.forEach(n=>S.pos[n.id]=P[n.id].map(Math.round))}
+function viewFor(N){if(!N.length)return[0,0,1000,660];let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;N.forEach(n=>{const{w,h}=box(n),[x,y]=S.pos[n.id];x0=Math.min(x0,x-w/2);y0=Math.min(y0,y-h/2);x1=Math.max(x1,x+w/2);y1=Math.max(y1,y+h/2)});
+ const w=Math.max(900,x1-x0+120),h=Math.max(600,y1-y0+150);return[Math.round((x0+x1)/2-w/2),Math.round((y0+y1)/2-h/2+25),Math.round(w),Math.round(h)]}
 function clip(cx,cy,hw,hh,tx,ty){const dx=tx-cx,dy=ty-cy;if(!dx&&!dy)return[cx,cy];const s=Math.min(hw/Math.abs(dx||1e-9),hh/Math.abs(dy||1e-9));return s>=1?[cx,cy]:[cx+dx*s,cy+dy*s]}
-let G,P;
-function drawMap(keepView){G=graph();P=layout(G.N);const svg=$('#map'),byId={};G.N.forEach(n=>byId[n.id]=n);
- if(!drag)svg.setAttribute('viewBox',viewFor(G.N,P).join(' '));
+let G;
+function drawMap(){G=graph();G.N.forEach(n=>{if(!S.pos[n.id])place(n)});const svg=$('#map'),byId={};G.N.forEach(n=>byId[n.id]=n);const P=S.pos;
+ if(!drag)svg.setAttribute('viewBox',viewFor(G.N).join(' '));
+ const hi=UI.sel?new Set([UI.sel,...G.E.filter(e=>e.f===UI.sel||e.t===UI.sel).flatMap(e=>[e.f,e.t])]):null;
  const defs=`<defs>${['p','n'].map(k=>`<marker id="m${k}" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="13" markerHeight="13" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--${k==='p'?'pos':'neg'})"/></marker>`).join('')}</defs>`;
  const eh=G.E.map(e=>{const a=byId[e.f],b=byId[e.t],[ax,ay]=P[e.f],[bx,by]=P[e.t],A=box(a),B=box(b);const rev=G.E.some(x=>x.f===e.t&&x.t===e.f);
   let cx=(ax+bx)/2,cy=(ay+by)/2;if(rev){const dx=bx-ax,dy=by-ay,l=Math.hypot(dx,dy)||1;cx+=-dy/l*46;cy+=dx/l*46}
-  const[sx,sy]=clip(ax,ay,A.w/2+3,A.h/2+3,cx,cy),[ex,ey]=clip(bx,by,B.w/2+7,B.h/2+7,cx,cy),lx=.25*sx+.5*cx+.25*ex,ly=.25*sy+.5*cy+.25*ey,d=`M${sx},${sy} Q${cx},${cy} ${ex},${ey}`,k=e.w>0?'pos':'neg';
-  return`<g class="edge ${k}${UI.selE===e.k?' sel':''}" data-k="${e.k}"><path class="v" d="${d}" stroke-width="${(1.8+Math.abs(e.w)*.4).toFixed(1)}" marker-end="url(#m${k[0]})"/><path class="hit" d="${d}"/><rect x="${lx-21}" y="${ly-13}" width="42" height="26" rx="13"/><text x="${lx}" y="${ly+5}">${e.w>0?'↑':'↓'} ${Math.abs(e.w)}</text></g>`}).join('');
- const nh=G.N.map(n=>{const{L,w,h}=box(n),[x,y]=P[n.id],o=n.role==='outcome',c=n.cat||'none';
-  return`<g class="node ${o?'t-outcome':'cat'}${n.role==='feed'?' feed':''}${UI.sel===n.id?' sel':''}" style="--c:${CC[n.cat]||'#9a9a9a'}" data-n="${n.id}" transform="translate(${x-w/2},${y-h/2})"><rect width="${w}" height="${h}" rx="16"/>${o?'':`<text class="tag" x="${w/2}" y="20" text-anchor="middle">${esc(catName(n.cat)||'?')}</text>`}<text>${L.map((l,i)=>`<tspan x="${w/2}" y="${(o?28:42)+i*20}" text-anchor="middle">${esc(l)}</tspan>`).join('')}</text></g>`}).join('');
+  const[sx,sy]=clip(ax,ay,A.w/2+3,A.h/2+3,cx,cy),[ex,ey]=clip(bx,by,B.w/2+7,B.h/2+7,cx,cy),lx=.25*sx+.5*cx+.25*ex,ly=.25*sy+.5*cy+.25*ey,d=`M${sx},${sy} Q${cx},${cy} ${ex},${ey}`,k=e.w>0?'pos':'neg',dim=hi&&!(e.f===UI.sel||e.t===UI.sel);
+  return`<g class="edge ${k}${UI.selE===e.k?' sel':''}${dim?' dim':''}" data-k="${e.k}"><path class="v" d="${d}" stroke-width="${(1.8+Math.abs(e.w)*.4).toFixed(1)}" marker-end="url(#m${k[0]})"/><path class="hit" d="${d}"/><rect x="${lx-21}" y="${ly-13}" width="42" height="26" rx="13"/><text x="${lx}" y="${ly+5}">${e.w>0?'↑':'↓'} ${Math.abs(e.w)}</text></g>`}).join('');
+ const nh=G.N.map(n=>{const{L,w,h}=box(n),[x,y]=P[n.id],o=n.role==='outcome',t=n.role==='target';
+  return`<g class="node ${o?'t-outcome':'cat'}${t?' tgt':''}${UI.sel===n.id?' sel':''}${hi&&!hi.has(n.id)?' dim':''}" style="--c:${CC[n.cat]||'#9a9a9a'}" data-n="${n.id}" transform="translate(${x-w/2},${y-h/2})"><rect width="${w}" height="${h}" rx="16"/>${o?'':`<text class="tag" x="${w/2}" y="20" text-anchor="middle">${esc(catName(n.cat)||'?')}</text>`}<text>${L.map((l,i)=>`<tspan x="${w/2}" y="${(o?28:42)+i*20}" text-anchor="middle">${esc(l)}</tspan>`).join('')}</text></g>`}).join('');
  svg.innerHTML=defs+'<g>'+eh+'</g><g>'+nh+'</g>';
  $('#empty').style.display=G.N.length?'none':'grid';$('#eh').textContent='Your map shows up here';$('#ep').textContent='It fills in as you answer.'}
 function legend(){$('#legend').innerHTML=Object.keys(CATS).map(k=>`<span><i style="border-color:${CC[k]};background:color-mix(in srgb,${CC[k]} 25%,transparent)"></i>${esc(catName(k))}</span>`).join('')+`<span><i class="ln"></i>${T('increases','makes it grow')}</span><span><i class="ln d"></i>${T('decreases','makes it shrink')}</span>`}
 function catChips(id,cur){return`<div class="chips">${Object.keys(CATS).map(k=>`<button data-act="cat" data-id="${id}" data-v="${k}" class="${cur===k?'on':''}" style="--c:${CC[k]}">${esc(catName(k))}</button>`).join('')}</div>`}
-function catLine(it){if(!it.label.trim())return'';
- if((it.ask&&!it.set)||UI.catOpen===it.id)return`<div class="ask"><span>${it.ask&&!it.set?T('Which domain fits best?','Which fits best?'):T('Change to:','Change to:')}</span>${catChips(it.id,it.cat)}</div>`;
- return`<div class="catrow"><span class="tag" style="--c:${CC[it.cat]||'#888'}">${esc(catName(it.cat))}</span><button class="link" data-act="catedit" data-id="${it.id}">change</button></div>`}
-function renderInsp(){const el=$('#insp');let h='';
- if(UI.sel&&G.has[UI.sel]){const o=UI.sel==='o',it=IT(UI.sel);
-  h=`<input type="text" id="i-label" value="${esc(lbl(UI.sel))}" aria-label="Label">${o?'':catChips(UI.sel,it.cat)}<div class="row">${o?'':'<button data-act="idel">Remove</button>'}<button class="pri" data-act="iclose">Done</button></div>`}
- else if(UI.selE){const e=G.E.find(x=>x.k===UI.selE);if(e)h=`<div class="lbl">${esc(lbl(e.f))} → ${esc(lbl(e.t))}</div><div class="rng"><input type="range" id="i-w" min="-10" max="10" step="1" value="${e.w}" aria-label="Strength"><output>${fmtW(e.w)}</output></div><div class="row"><button data-act="iedel">Remove arrow</button><button class="pri" data-act="iclose">Done</button></div>`}
- el.innerHTML=h;el.classList.toggle('show',!!h)}
+function catLine(n){if(!n.label.trim()||n.role==='outcome')return'';
+ if((n.ask&&!n.set)||UI.catOpen===n.id)return`<div class="ask"><span>${n.ask&&!n.set?T('Which domain fits best?','Which fits best?'):'Change to:'}</span>${catChips(n.id,n.cat)}</div>`;
+ return`<div class="catrow"><span class="tag" style="--c:${CC[n.cat]||'#888'}">${esc(catName(n.cat))}</span><button class="link" data-act="catedit" data-id="${n.id}">change</button></div>`}
 function fmtW(w){w=+w;if(!w)return'No link';const a=Math.abs(w),l=a<=3?0:a<=6?1:a<=8?2:3;return(w>0?'↑ ':'↓ ')+a+' · '+(w>0?T('increases it ','makes it grow '):T('decreases it ','makes it shrink '))+T(['a little','moderately','strongly','very strongly'][l],['a little','some','a lot','big time'][l])}
+function renderInsp(){const el=$('#insp');let h='';
+ if(UI.sel&&G.ok[UI.sel]){const n=NODE(UI.sel);h=`<input type="text" id="i-label" value="${esc(n.label)}" aria-label="Label">${n.role==='outcome'?'':catChips(n.id,n.cat)}<div class="row"><button data-act="idel">Remove</button><button class="pri" data-act="iclose">Done</button></div>`}
+ else if(UI.selE){const e=G.E.find(x=>x.k===UI.selE);if(e)h=`<div class="lbl">${esc(lbl(e.f))} → ${esc(lbl(e.t))}</div><div class="rng"><input type="range" id="i-w" min="-10" max="10" step="1" value="${e.w}" aria-label="Strength"><output>${fmtW(e.w)}</output></div><div class="row"><button data-act="iflip">Reverse</button><button data-act="iedel">Remove arrow</button><button class="pri" data-act="iclose">Done</button></div>`}
+ el.innerHTML=h;el.classList.toggle('show',!!h)}
+
+/* ---------- panel pieces ---------- */
+function linkBtns(id){const others=graph().N.filter(m=>m.id!==id);if(!others.length)return'';
+ const row=(dir)=>others.map(m=>{const k=dir==='out'?id+'>'+m.id:m.id+'>'+id,w=S.edges[k]||0;return`<button data-act="cyc" data-k="${k}" class="lk ${w>0?'up':w<0?'down':''}">${w>0?'↑ ':w<0?'↓ ':''}${esc(m.label)}</button>`}).join('');
+ return`<details class="links"${UI.links[id]?' open':''} data-id="${id}"><summary>${T('Links','Links')}</summary><p class="hint">${T('Tap to cycle: no link → increases ↑ → decreases ↓.','Tap to switch: no link → makes it grow ↑ → makes it shrink ↓.')}</p><div class="lbl">${T('This affects…','This affects…')}</div><div class="chips">${row('out')}</div><div class="lbl">${T('Affected by…','Affected by…')}</div><div class="chips">${row('in')}</div></details>`}
+function card(n,opts={}){return`<div class="box" id="card-${n.id}"><div class="inrow"><input type="text" data-item="${n.id}" value="${esc(n.label)}" aria-label="Answer"${opts.ph?` placeholder="${esc(opts.ph)}"`:''}>${opts.noX?'':`<button class="x" data-act="rm" data-id="${n.id}" aria-label="Remove">✕</button>`}</div><div id="cat-${n.id}">${catLine(n)}</div>${opts.extra||''}${n.label.trim()&&!opts.noLinks?linkBtns(n.id):''}</div>`}
+function yn(k,d,text){const on=!!S.edges[k];return`<div class="qn"><span>${text}</span><div class="yn"><button data-act="yn" data-k="${k}" data-v="${d}" class="${on?'on':''}">Yes</button><button data-act="yn" data-k="${k}" data-v="0" class="${on?'':'on'}">No</button></div></div>`}
+const addBtn=(role,ref,txt)=>`<button data-act="add" data-v="${role}" data-ref="${ref||''}" class="addb">+ ${txt||T('Add another','Add another')}</button>`;
+const TN=()=>{const t=target();return t&&t.label.trim()?q(t.label):T('the problem','it')};
 
 /* ---------- steps ---------- */
-const STEPS=['What you want','Gets in the way','Helps','Sets them off','Loops','Where to start'];
-function strength(key,def,sign,qq){const v=Math.abs(key in S.edges?S.edges[key]:def)||def;return`<label class="rng"><span class="hint">${qq}</span><input type="range" min="1" max="10" value="${v}" data-edge="${key}" data-sign="${sign}"><output>${v}/10</output></label>`}
-function card(it,sliderKey,sign,sq,ph){return`<div class="box" id="card-${it.id}"><div class="inrow"><input type="text" data-item="${it.id}" value="${esc(it.label)}" aria-label="Answer"${ph?` placeholder="${esc(ph)}"`:''}><button class="x" data-act="rm" data-id="${it.id}" aria-label="Remove">✕</button></div><div id="cat-${it.id}">${catLine(it)}</div>${sliderKey?strength(sliderKey,sign>0?(sliderKey.endsWith('>o')?6:5):6,sign,sq):''}</div>`}
-function cardFor(it){return it.role==='hurt'?card(it,it.id+'>o',-1,'How much does it get in the way?'):it.role==='help'?card(it,it.id+'>o',1,'How much does it help?'):card(it,it.id+'>'+it.to,1,'How much does it lead to it?')}
-function s0(){return`<h2>What do you want to be different?</h2>
-<p class="lead">${T('Pick one thing. Write it the way they said it.','Pick one thing. Say it your way.')}</p>
-<div class="box"><input type="text" data-b="outcome.label" value="${esc(S.outcome.label)}" aria-label="What you want"></div>
+const STEPS=['What’s hard','Before and after','Loops','What helps','Look around','Where to start'];
+function s0(){const t=target(),o=outcome();return`<h2>What’s been hardest lately?</h2>
+<p class="lead">${T('Start with the main thing. Write it the way they said it.','Start with the main thing. Say it your way.')}</p>
+${card(t,{noX:true,noLinks:true})}
+<h3>${T('What would they want instead?','What would you want instead?')}</h3>
+${card(o,{noX:true,noLinks:true})}
 <div class="box"><label class="lbl">${T('Initials','Your name')}<input type="text" data-b="meta.name" value="${esc(S.meta.name)}" style="margin-top:6px"></label></div>
-${S.outcome.label?'':`<button data-act="example" style="justify-self:start">See an example</button>`}`}
-function s12(role){const hurt=role==='hurt',ol=S.outcome.label?q(S.outcome.label):'that';
- return`<h2>${hurt?'What gets in the way?':'What helps?'}</h2>
-<p class="lead">${hurt?`What makes ${ol} harder?`:`What makes ${ol} a little easier, even on a bad ${T('week','day')}?`}</p>
-${byRole(role).map(cardFor).join('')}
-<button data-act="add" data-v="${role}" style="justify-self:start">+ ${T('Add another','Add another')}</button>`}
-function s3(){const ts=[...live('hurt'),...live('help')];
- return`<h2>What sets these off?</h2>
-<p class="lead">${T('For each one, what usually comes right before it?','What usually happens right before each of these?')}</p>
-${ts.length?ts.map(t=>`<div class="tgt"><div class="lbl">${t.role==='hurt'?`What usually comes before ${q(t.label)}?`:`What makes ${q(t.label)} more likely?`}</div>
-${S.items.filter(f=>f.role==='feed'&&f.to===t.id).map(cardFor).join('')}
-<button data-act="addfeed" data-to="${t.id}" style="justify-self:start">+ Add</button></div>`).join(''):`<p class="hint">Add what gets in the way and what helps first.</p>`}`}
-function loopQs(){const g=graph(),has=g.has,Q=[];if(!has.o)return Q;const o=q(S.outcome.label);
- live('hurt').forEach(h=>Q.push([`o>${h.id}`,-5,`When ${o} is going better, is there less ${q(h.label)}?`]));
- live('help').forEach(h=>Q.push([`o>${h.id}`,5,`When ${o} is going better, is ${q(h.label)} easier?`]));
- live('feed').forEach(f=>{if(has[f.id])Q.push([`${f.to}>${f.id}`,5,`Does ${q(lbl(f.to))} lead to more ${q(f.label)}?`])});
- live('hurt').forEach(h=>live('help').forEach(p=>Q.push([`${h.id}>${p.id}`,-5,`Does ${q(h.label)} make ${q(p.label)} harder to do?`])));
- return Q.slice(0,16)}
-function s4(){const g=graph(),Q=loopQs(),cs=cycles(g.N,g.E);
- return`<h2>Do any of these keep each other going?</h2>
-<p class="lead">${T('Answer what fits. Skip what doesn’t.','Answer what fits. Skip the rest.')}</p>
-${Q.length?`<div class="box">${Q.map(([k,d,t])=>{const on=k in S.edges&&S.edges[k];return`<div style="display:grid;gap:6px"><span>${t}</span><div class="yn"><button data-act="yn" data-k="${k}" data-v="${d}" class="${on?'on':''}">Yes</button><button data-act="yn" data-k="${k}" data-v="0" class="${on?'':'on'}">No</button></div></div>`}).join('')}</div>`:`<p class="hint">Fill in the earlier steps first.</p>`}
-${cs.length?`<div class="box"><div class="lbl">Loops</div>${cs.map(c=>`<div class="loop"><b>${esc(T(...loopKind(c)))}</b>${c.nodes.map(id=>esc(lbl(id))).join(' → ')} → ${esc(lbl(c.nodes[0]))}</div>`).join('')}</div>`:''}`}
-function s5(){const opts=graph().N.filter(n=>n.role!=='outcome');
+${t.label?'':`<button data-act="example" style="justify-self:start">See an example</button>`}`}
+function s1(){return`<h2>What happens around it?</h2>
+<p class="lead">${T(`Think of the last time ${TN()} happened.`,`Think about the last time ${TN()} happened.`)}</p>
+<h3>${T('What was happening right before?','What was going on right before?')}</h3>
+${ofRole('before').map(n=>card(n,{noLinks:true})).join('')}${addBtn('before')}
+<h3>${T('What happened after?','What happened next?')}</h3>
+${ofRole('after').map(n=>card(n,{noLinks:true})).join('')}${addBtn('after')}`}
+function s2(){const t=target(),af=liveRole('after'),bf=liveRole('before');if(!has(t.id)||!af.length)return`<h2>Does it come back around?</h2><p class="hint">Fill in what happens after first.</p>`;
+ return`<h2>Does it come back around?</h2>
+<p class="lead">${T('Problems keep going when what happens after feeds back into them.','Sometimes what happens next makes the problem worse. That’s a loop.')}</p>
+<div class="box">${af.map(a=>yn(a.id+'>'+t.id,6,T(`Does ${q(a.label)} make ${TN()} worse?`,`Does ${q(a.label)} make ${TN()} worse?`))+bf.map(b=>yn(a.id+'>'+b.id,5,T(`Does ${q(a.label)} make ${q(b.label)} more likely?`,`Does ${q(a.label)} make ${q(b.label)} happen more?`))).join('')).join('')}</div>
+<h3>${T('Is there something in between?','Is there something in between?')}</h3>
+<p class="lead">${T(`Sometimes what happens after leads to something else, which then feeds ${TN()}. For example, poor sleep leads to exhaustion, and exhaustion makes worry worse.`,`Sometimes what happens next leads to something else that makes it worse. Like staying up late, then being tired, then stressing more.`)}</p>
+${af.map(a=>`<div class="tgt"><div class="lbl">${T(`What does ${q(a.label)} lead to?`,`What does ${q(a.label)} lead to?`)}</div>${S.nodes.filter(n=>n.role==='between'&&n.ref===a.id).map(n=>card(n,{noLinks:true})).join('')}${addBtn('between',a.id,'Add')}</div>`).join('')}`}
+function s3(){const hs=ofRole('help'),G2=graph();return`<h2>What helps?</h2>
+<p class="lead">${T(`What makes ${TN()} a little easier, even on a bad week?`,`What makes ${TN()} a little easier, even on a bad day?`)}</p>
+${hs.map(h=>{const others=G2.N.filter(m=>m.id!==h.id&&m.role!=='outcome'&&m.role!=='help');
+ const blockers=h.label.trim()?`<div class="lbl">${T(`What gets in the way of ${q(h.label)}?`,`What gets in the way of ${q(h.label)}?`)}</div>
+ <div class="chips">${others.map(m=>{const k=m.id+'>'+h.id,on=S.edges[k]<0;return`<button data-act="tog" data-k="${k}" data-v="-5" class="lk ${on?'down':''}">${on?'↓ ':''}${esc(m.label)}</button>`}).join('')}</div>
+ ${S.nodes.filter(n=>n.role==='barrier'&&n.ref===h.id).map(n=>card(n,{noLinks:true})).join('')}${addBtn('barrier',h.id,T('Add something new','Add something new'))}
+ <div class="lbl">${T(`Does ${q(h.label)} ease any of these?`,`Does ${q(h.label)} make any of these better?`)}</div>
+ <div class="chips">${others.filter(m=>m.role!=='target').map(m=>{const k=h.id+'>'+m.id,on=S.edges[k]<0;return`<button data-act="tog" data-k="${k}" data-v="-4" class="lk ${on?'down':''}">${on?'↓ ':''}${esc(m.label)}</button>`}).join('')}</div>`:'';
+ return card(h,{noLinks:true,extra:blockers})}).join('')}${addBtn('help')}`}
+const EQ={affect:['Which feelings show up most around this?','What feelings come with this?'],cognition:['What thoughts or rules come up?','What goes through your head?'],attention:['Where does attention get stuck?','Where does your mind keep going?'],self:['What story do they tell about themselves here?','What do you think about yourself when this happens?'],motivation:['What matters to them in this? What do they want?','What do you care about here?'],behavior:['What do they do more of, or less of?','What do you do more of, or less of?'],biology:['How are sleep, energy, eating and health?','How are your sleep, energy and eating?'],social:['Who is part of this? Who do they lean on or pull away from?','Who’s part of this? Who do you see less of?'],context:['What in their surroundings keeps this going?','What’s going on around you that keeps this going?']};
+function s4(){const g=graph(),seen=new Set(g.N.filter(n=>n.role!=='outcome').map(n=>n.cat)),miss=Object.keys(CATS).filter(k=>!seen.has(k)),others=ofRole('other');
+ return`<h2>${T('Anything missing?','Anything missing?')}</h2>
+<p class="lead">${T('Check the areas that aren’t on the map yet. Add only what fits.','A few areas aren’t on your map yet. Add anything that fits.')}</p>
+${miss.length?`<div class="box">${miss.map(k=>`<div class="qn"><span><b style="color:${CC[k]}">${esc(catName(k))}.</b> ${esc(T(...EQ[k]))}</span><button data-act="addcat" data-v="${k}" class="addb">+ Add</button></div>`).join('')}</div>`:`<p class="hint">${T('Every domain has something on the map.','Your map covers every area.')}</p>`}
+${others.map(n=>{if(n.label.trim())UI.links[n.id]=UI.links[n.id]??true;return card(n)}).join('')}
+${others.length?`<p class="hint">${T('Open Links on each one to connect it.','Open Links to connect it to the rest.')}</p>`:''}`}
+function s5(){const g=graph(),cs=cycles(g.N,g.E),lv=leverage(),opts=g.N.filter(n=>n.role!=='outcome');
  return`<h2>Where do you want to start?</h2>
-<p class="lead">${T('Pick one thing on the map to work on first.','Pick one thing to work on first.')}</p>
-${opts.length?`<div class="box"><div class="chips">${opts.map(n=>`<button data-act="focus" data-v="${n.id}" class="${S.plan.focus===n.id?'on':''}">${esc(n.label)}</button>`).join('')}</div></div>`:''}
+${cs.length?`<div class="box"><div class="lbl">${T('Loops on the map','Loops on your map')}</div>${cs.slice(0,8).map(c=>`<div class="loop"><b>${esc(T(...loopKind(c)))}</b>${c.nodes.map(id=>esc(lbl(id))).join(' → ')} → ${esc(lbl(c.nodes[0]))}</div>`).join('')}</div>`:''}
+${lv.length?`<div class="box"><div class="lbl">${T('Places to push','Places to push')}</div>${lv.map(x=>`<p class="why">${x.why}</p>`).join('')}</div>`:''}
+${opts.length?`<div class="box"><div class="lbl">${T('Pick one to work on first','Pick one to start with')}</div><div class="chips">${opts.map(n=>`<button data-act="focus" data-v="${n.id}" class="${S.plan.focus===n.id?'on':''}">${esc(n.label)}</button>`).join('')}</div></div>`:''}
 <div class="box"><label class="lbl">One small step for this week<input type="text" data-b="plan.step" value="${esc(S.plan.step)}" style="margin-top:6px"></label>
 <label class="lbl">How will ${T('we','you')} know it helped?<input type="text" data-b="plan.measure" value="${esc(S.plan.measure)}" style="margin-top:6px"></label></div>
 <button class="pri" data-act="summary" style="justify-self:start">Summary</button>
 <p class="priv">Nothing leaves this tab. Saved maps are erased when the tab closes, or sooner with Clear.</p>`}
-const SF=[s0,()=>s12('hurt'),()=>s12('help'),s3,s4,s5];
-function renderPanel(){const p=$('#panel'),same=renderPanel.k===S.step,sc=p.scrollTop;renderPanel.k=S.step;
- const done=[!!S.outcome.label,live('hurt').length,live('help').length,live('feed').length,Object.keys(S.edges).some(k=>/^o>/.test(k)&&S.edges[k]),!!S.plan.step];
+const SF=[s0,s1,s2,s3,s4,s5];
+function prep(){ensure('target');ensure('outcome');if(S.step===1){ensure('before');ensure('after')}if(S.step===3)ensure('help')}
+function renderPanel(){const p=$('#panel'),same=renderPanel.k===S.step,sc=p.scrollTop;renderPanel.k=S.step;const g=graph();
+ const done=[has((target()||{}).id),liveRole('before').length&&liveRole('after').length,liveRole('between').length||g.E.some(e=>NODE(e.f)&&NODE(e.f).role==='after'&&NODE(e.t)&&['target','before'].includes(NODE(e.t).role)),liveRole('help').length,liveRole('other').length,!!S.plan.step];
  p.innerHTML=`<nav class="steps">${STEPS.map((s,i)=>`<button data-act="go" data-v="${i}" title="${esc(s)}"${i===S.step?' aria-current="step"':''} class="${done[i]&&i!==S.step?'done':''}">${i===S.step?`${i+1} · ${esc(s)}`:i+1}</button>`).join('')}</nav>
  <div class="body">${SF[S.step]()}</div>
  <div class="nav"><button data-act="go" data-v="${S.step-1}"${S.step?'':' style="visibility:hidden"'}>← Back</button>${S.step<5?`<button class="pri" data-act="go" data-v="${S.step+1}">Next →</button>`:''}</div>`;
  p.scrollTop=same?sc:0}
-function prep(){if(S.step===1)ensureOne('hurt');if(S.step===2)ensureOne('help')}
-function render(){prep();$('#m-adult').setAttribute('aria-pressed',S.meta.mode==='adult');$('#m-teen').setAttribute('aria-pressed',S.meta.mode==='teen');$('#who').textContent=S.meta.name;renderPanel();drawMap();renderInsp();legend()}
+function render(){prep();autoLinks();$('#m-adult').setAttribute('aria-pressed',S.meta.mode==='adult');$('#m-teen').setAttribute('aria-pressed',S.meta.mode==='teen');$('#who').textContent=S.meta.name;drawMap();renderPanel();renderInsp();legend()}
 
-/* ---------- example ---------- */
-function example(){const m=S.meta.mode;S=blank(m);S.meta.name='Sample';S.outcome.label=T('Feel close to my kids again','Actually enjoy school again');
- const mk=(role,label,to)=>{const it=addItem(role,to);it.label=label;reclass(it);if(it.ask){it.ask=false}return it};
- const h1=mk('hurt',T('Snapping when I’m stressed','Thinking I’ll fail anyway')),h2=mk('hurt',T('Poor sleep','Staying up late on my phone')),h3=mk('hurt',T('Feeling guilty after','Feeling sick before class'));
- const g1=mk('help',T('Walking after work','Shooting hoops')),g2=mk('help',T('Sunday dinners with the kids','Lunch with friends'));
- const f1=mk('feed',T('Long days with no break','Group chat drama'),h1.id),f2=mk('feed',T('Shoes by the door','A friend texts first'),g1.id);
- Object.assign(S.edges,{[h1.id+'>o']:-7,[h2.id+'>o']:-4,[h3.id+'>o']:-5,[g1.id+'>o']:5,[g2.id+'>o']:7,['o>'+h1.id]:-5,[h1.id+'>'+h3.id]:6,[g1.id+'>'+f2.id]:4})}
+/* ---------- example (the guide's worry example) ---------- */
+function example(){const m=S.meta.mode;S=blank(m);S.meta.name='Sample';const teen=m==='teen';
+ const mk=(role,label,ref)=>{const n=addNode(role,ref);n.label=label;reclass(n);n.ask=false;return n};
+ const t=mk('target',teen?'Freaking out about my grades':'Worry about losing my job'),o=mk('outcome',teen?'Feel okay going to school':'Feel steady at work and sleep through the night');
+ const a=mk('before',teen?'Getting a bad test back':'Criticism from my boss'),c=mk('after',teen?'Up late on my phone':'Trouble sleeping'),f=mk('between',teen?'Tired at school':'Fatigue',c.id),h=mk('help',teen?'Shooting hoops':'Exercise'),w=mk('other',teen?'Skipping lunch with friends':'Pulling away from friends');
+ Object.assign(S.edges,{[a.id+'>'+t.id]:7,[t.id+'>'+c.id]:8,[c.id+'>'+t.id]:6,[c.id+'>'+f.id]:9,[f.id+'>'+t.id]:5,[h.id+'>'+f.id]:-4,[h.id+'>'+t.id]:-3,[f.id+'>'+h.id]:-6,[w.id+'>'+t.id]:4,[w.id+'>'+h.id]:-5,[t.id+'>'+w.id]:5});
+ autoLinks();arrange()}
 
 /* ---------- modals ---------- */
 function openModal(h){$('#dlg').innerHTML=h;$('#modal').classList.add('show')}
 function closeModal(){$('#modal').classList.remove('show')}
-const withCat=i=>i.label+(i.cat?` (${catName(i.cat).toLowerCase()})`:'');
-function summary(){const g=graph(),cs=cycles(g.N,g.E),svg=$('#map').cloneNode(true);svg.removeAttribute('id');svg.querySelectorAll('.hit').forEach(e=>e.remove());svg.querySelectorAll('.sel').forEach(e=>e.classList.remove('sel'));
- const sec=(h,b)=>b?`<section><h3>${h}</h3>${b}</section>`:'',ul=a=>a.length?`<ul>${a.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'';
- const feeds=live('feed').filter(f=>g.has[f.id]).map(f=>`${withCat(f)} → ${lbl(f.to)}`);
+const withCat=n=>n.label+(n.cat&&n.role!=='outcome'?` (${catName(n.cat).toLowerCase()})`:'');
+const RN={target:['Main problem','Main thing'],outcome:['Wants instead','What I want instead'],before:['Comes before','Before'],after:['Comes after','After'],between:['In between','In between'],help:['Helps','Helps'],barrier:['Gets in the way of what helps','Gets in the way of what helps'],other:['Also part of the picture','Also part of it']};
+function sumData(){const g=graph(),cs=cycles(g.N,g.E),groups=Object.keys(RN).map(r=>[T(...RN[r]),g.N.filter(n=>n.role===r).map(withCat)]).filter(x=>x[1].length);return{g,cs,groups,lv:leverage()}}
+function summary(){const s=sumData(),svg=$('#map').cloneNode(true);svg.removeAttribute('id');svg.querySelectorAll('.hit').forEach(e=>e.remove());svg.querySelectorAll('.sel,.dim').forEach(e=>e.classList.remove('sel','dim'));
+ const sec=(h,b)=>b?`<section><h3>${h}</h3>${b}</section>`:'',ul=a=>a.length?`<ul>${a.map(x=>`<li>${x}</li>`).join('')}</ul>`:'';
  openModal(`<div class="hd"><h2>${T('PLAN summary','My PLAN')}</h2><div style="display:flex;gap:8px"><button class="pri" data-act="copysum">Copy as text</button><button data-act="close">Close</button></div></div>
  <div class="sum"><p class="hint">${esc([S.meta.name,S.meta.date].filter(Boolean).join(' · '))}</p>
- ${sec(T('Wants to be different','What I want'),S.outcome.label?`<p>${esc(S.outcome.label)}</p>`:'')}
- ${g.N.length?`<section>${svg.outerHTML}</section>`:''}
- ${sec('Gets in the way',ul(live('hurt').map(withCat)))}${sec('Helps',ul(live('help').map(withCat)))}${sec('What sets them off',ul(feeds))}
- ${sec('Loops',cs.length?`<ul>${cs.map(c=>`<li><b>${esc(T(...loopKind(c)))}</b>: ${esc(c.nodes.map(lbl).join(' → ')+' → '+lbl(c.nodes[0]))}</li>`).join('')}</ul>`:'')}
- ${sec('Where to start',(S.plan.focus||S.plan.step||S.plan.measure)?`<p>${S.plan.focus&&lbl(S.plan.focus)?`<b>${esc(lbl(S.plan.focus))}</b><br>`:''}${S.plan.step?`Small step: ${esc(S.plan.step)}<br>`:''}${S.plan.measure?`How we’ll know: ${esc(S.plan.measure)}`:''}</p>`:'')}</div>`)}
-function summaryText(){const g=graph(),cs=cycles(g.N,g.E),L=['PLAN'+(S.meta.name?' · '+S.meta.name:'')+' · '+S.meta.date,''];
- if(S.outcome.label)L.push('Wants to be different: '+S.outcome.label);
- const add=(h,a)=>{if(a.length){L.push('',h+':');a.forEach(x=>L.push('  • '+x))}};
- add('Gets in the way',live('hurt').map(withCat));add('Helps',live('help').map(withCat));add('What sets them off',live('feed').filter(f=>g.has[f.id]).map(f=>`${withCat(f)} → ${lbl(f.to)}`));
- add('Loops',cs.map(c=>T(...loopKind(c))+': '+c.nodes.map(lbl).join(' → ')+' → '+lbl(c.nodes[0])));
- if(S.plan.focus||S.plan.step||S.plan.measure){L.push('','Where to start: '+(lbl(S.plan.focus)||''));if(S.plan.step)L.push('  Small step: '+S.plan.step);if(S.plan.measure)L.push('  How we’ll know: '+S.plan.measure)}
- return L.join('\n')}
+ ${s.g.N.length?`<section>${svg.outerHTML}</section>`:''}
+ ${s.groups.map(([h,a])=>sec(esc(h),ul(a.map(esc)))).join('')}
+ ${sec('Loops',ul(s.cs.slice(0,8).map(c=>`<b>${esc(T(...loopKind(c)))}</b>: ${esc(c.nodes.map(lbl).join(' → ')+' → '+lbl(c.nodes[0]))}`)))}
+ ${sec(T('Places to push','Places to push'),ul(s.lv.map(x=>x.why)))}
+ ${sec('Where to start',(S.plan.focus||S.plan.step||S.plan.measure)?`<p>${has(S.plan.focus)?`<b>${esc(lbl(S.plan.focus))}</b><br>`:''}${S.plan.step?`Small step: ${esc(S.plan.step)}<br>`:''}${S.plan.measure?`How we’ll know: ${esc(S.plan.measure)}`:''}</p>`:'')}</div>`)}
+function summaryText(){const s=sumData(),L=['PLAN'+(S.meta.name?' · '+S.meta.name:'')+' · '+S.meta.date];const strip=x=>x.replace(/<[^>]+>/g,'').replace(/&[a-z#0-9]+;/g,m=>({'&amp;':'&','&lt;':'<','&gt;':'>','&quot;':'"','&#39;':"'"})[m]||m);
+ s.groups.forEach(([h,a])=>{L.push('',h+':');a.forEach(x=>L.push('  • '+x))});
+ if(s.cs.length){L.push('','Loops:');s.cs.slice(0,8).forEach(c=>L.push('  • '+T(...loopKind(c))+': '+c.nodes.map(lbl).join(' → ')+' → '+lbl(c.nodes[0])))}
+ if(s.lv.length){L.push('','Places to push:');s.lv.forEach(x=>L.push('  • '+strip(x.why)))}
+ if(S.plan.focus||S.plan.step||S.plan.measure){L.push('','Where to start: '+lbl(S.plan.focus));if(S.plan.step)L.push('  Small step: '+S.plan.step);if(S.plan.measure)L.push('  How we’ll know: '+S.plan.measure)}
+ L.push('','Arrows:');graph().E.forEach(e=>L.push(`  ${lbl(e.f)} → ${lbl(e.t)} (${e.w>0?'+':''}${e.w})`));return L.join('\n')}
 function savedList(){const list=Object.entries(store.saved).sort((a,b)=>b[1].at.localeCompare(a[1].at));
  openModal(`<div class="hd"><h2>Saved in this tab</h2><button data-act="close">Close</button></div>
  <p class="priv">These live only in this browser tab and are erased when it closes.</p>
  <div class="saved">${list.length?list.map(([k,v])=>`<div class="it"><span>${esc(v.name)}</span><button data-act="open" data-k="${esc(k)}">Open</button><button data-act="del" data-k="${esc(k)}">Delete</button></div>`).join(''):`<p class="hint">Nothing saved yet. Use Save at the top.</p>`}</div>
  <div style="display:flex;gap:8px;flex-wrap:wrap"><button data-act="new">New blank map</button><button data-act="wipe">${UI.wipe?'Tap again to erase everything':'Erase everything in this tab'}</button></div>`)}
 async function copy(t,m){try{await navigator.clipboard.writeText(t);toast(m)}catch(e){toast('Copy was blocked by the browser')}}
-function wipeScreen(){stopMic();const m=S.meta.mode;S=blank(m);hist=[];UI.sel=UI.selE=null;save();render()}
+function wipeScreen(){stopMic();const m=S.meta.mode;S=blank(m);hist=[];UI.sel=UI.selE=null;UI.links={};save();render()}
+
 /* ---------- on-device voice (audio never leaves the computer) ---------- */
 let D=null;
 function localSpeech(){const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R)return null;
@@ -380,33 +423,35 @@ function stopMic(){if(D&&UI.listening)D.stop()}
 /* ---------- events ---------- */
 function setP(path,val){const k=path.split('.');let o=S;for(let i=0;i<k.length-1;i++)o=o[k[i]];o[k[k.length-1]]=val}
 document.addEventListener('focusin',e=>{if(e.target.matches('#panel input[type=text]'))UI.field=e.target});
-document.addEventListener('input',e=>{const t=e.target;
- if(t.dataset.b){if(!UI.typing){pushHist();UI.typing=true}setP(t.dataset.b,t.value);save();drawMap();if(t.dataset.b==='meta.name')$('#who').textContent=t.value}
- if(t.dataset.edge){if(!UI.typing){pushHist();UI.typing=true}S.edges[t.dataset.edge]=+t.dataset.sign*+t.value;t.nextElementSibling.textContent=t.value+'/10';save();drawMap()}
- if(t.dataset.item){if(!UI.typing){pushHist();UI.typing=true}const it=IT(t.dataset.item);it.label=t.value;reclass(it);const c=$('#cat-'+it.id);if(c)c.innerHTML=catLine(it);save();drawMap()}
- if(t.id==='i-label'){if(!UI.typing){pushHist();UI.typing=true}if(UI.sel==='o')S.outcome.label=t.value;else{const it=IT(UI.sel);it.label=t.value;reclass(it)}save();drawMap()}
- if(t.id==='i-w'){if(!UI.typing){pushHist();UI.typing=true}S.edges[UI.selE]=+t.value;t.nextElementSibling.textContent=fmtW(t.value);save();drawMap()}});
-document.addEventListener('change',e=>{UI.typing=false;const t=e.target;
- if(t.dataset.item){const it=IT(t.dataset.item),c=$('#card-'+t.dataset.item);}});
+document.addEventListener('toggle',e=>{const d=e.target;if(d.matches&&d.matches('details.links'))UI.links[d.dataset.id]=d.open},true);
+document.addEventListener('input',e=>{const t=e.target;const start=()=>{if(!UI.typing){pushHist();UI.typing=true}};
+ if(t.dataset.b){start();setP(t.dataset.b,t.value);save();if(t.dataset.b==='meta.name')$('#who').textContent=t.value}
+ if(t.dataset.item){start();const n=NODE(t.dataset.item);n.label=t.value;reclass(n);const c=$('#cat-'+n.id);if(c)c.innerHTML=catLine(n);autoLinks();save();drawMap()}
+ if(t.id==='i-label'){start();const n=NODE(UI.sel);n.label=t.value;reclass(n);save();drawMap()}
+ if(t.id==='i-w'){start();S.edges[UI.selE]=+t.value;t.nextElementSibling.textContent=fmtW(t.value);save();drawMap()}});
+document.addEventListener('change',e=>{UI.typing=false});
 document.addEventListener('keydown',e=>{const f=/INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!f){e.preventDefault();undo()}
  if(e.key==='Escape'){closeModal();UI.sel=UI.selE=null;drawMap();renderInsp()}
  if(e.key==='Enter'&&e.target.matches('#panel input[type=text]'))e.target.blur()});
 $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b)act(b.dataset.act,b.dataset,b)});
+function focusNew(id){const el=document.querySelector(`[data-item="${id}"]`);if(el)el.focus()}
 function act(a,d,b){switch(a){
  case'mode':S.meta.mode=d.v;save();render();break;
  case'undo':undo();break;
- case'go':S.step=Math.max(0,Math.min(5,+d.v));UI.sel=UI.selE=null;UI.catOpen=null;prep();save();renderPanel();drawMap();renderInsp();break;
- case'add':{let it;commit(()=>{it=addItem(d.v)});const el=document.querySelector(`[data-item="${it.id}"]`);if(el)el.focus();break}
- case'addfeed':{let it;commit(()=>{it=addItem('feed',d.to)});const el=document.querySelector(`[data-item="${it.id}"]`);if(el)el.focus();break}
- case'rm':commit(()=>delItem(d.id));break;
- case'cat':UI.catOpen=null;commit(()=>{const it=IT(d.id);it.cat=d.v;it.set=true;it.ask=false});break;
+ case'go':UI.typing=false;S.step=Math.max(0,Math.min(5,+d.v));UI.sel=UI.selE=null;UI.catOpen=null;render();save();break;
+ case'add':{let n;commit(()=>{n=addNode(d.v,d.ref)});focusNew(n.id);break}
+ case'addcat':{let n;commit(()=>{n=addNode('other');n.cat=d.v;n.pre=d.v});UI.links[n.id]=true;renderPanel();focusNew(n.id);break}
+ case'rm':commit(()=>delNode(d.id));break;
+ case'cat':UI.catOpen=null;commit(()=>{const n=NODE(d.id);n.cat=d.v;n.set=true;n.ask=false});break;
  case'catedit':UI.catOpen=d.id;renderPanel();break;
- case'yn':commit(()=>{if(+d.v)S.edges[d.k]=+d.v;else delete S.edges[d.k]});break;
+ case'yn':commit(()=>{S.edges[d.k]=+d.v});break;
+ case'tog':commit(()=>{S.edges[d.k]=S.edges[d.k]?0:+d.v});break;
+ case'cyc':commit(()=>{const w=S.edges[d.k]||0;S.edges[d.k]=w>0?-5:w<0?0:5});break;
  case'focus':commit(()=>S.plan.focus=S.plan.focus===d.v?'':d.v);break;
  case'example':commit(example);break;
- case'arrange':commit(()=>S.pos={});break;
+ case'arrange':commit(arrange);break;
  case'summary':summary();break;
  case'copysum':copy(summaryText(),'Summary copied');break;
  case'close':closeModal();break;
@@ -418,7 +463,8 @@ function act(a,d,b){switch(a){
  case'wipe':if(!UI.wipe){UI.wipe=true;savedList();break}UI.wipe=false;store.saved={};wipeScreen();closeModal();toast('Everything in this tab was erased');break;
  case'clear':{const c=$('#clearbtn');if(!UI.clearArm){UI.clearArm=true;c.textContent='Tap again to clear';clearTimeout(UI.ct);UI.ct=setTimeout(()=>{UI.clearArm=false;c.textContent='Clear'},3500);break}UI.clearArm=false;c.textContent='Clear';wipeScreen();toast('Cleared');break}
  case'speak':if(!D){vstat(VMSG['no-local'],true);break}if(b.classList.contains('on')){D.stop();micState('idle')}else D.start(intoField,micState,partial).catch(e=>micState('error',(e&&e.code)||'no-local'));break;
- case'idel':{const id=UI.sel;UI.sel=null;commit(()=>delItem(id));break}
+ case'idel':{const id=UI.sel;UI.sel=null;commit(()=>{const n=NODE(id);if(n.role==='target'||n.role==='outcome'){n.label='';delete S.pos[id]}else delNode(id)});break}
+ case'iflip':{const k=UI.selE,[f,t]=k.split('>'),w=S.edges[k];commit(()=>{S.edges[k]=0;S.edges[t+'>'+f]=w});UI.selE=t+'>'+f;drawMap();renderInsp();break}
  case'iedel':{const k=UI.selE;UI.selE=null;commit(()=>S.edges[k]=0);break}
  case'iclose':UI.sel=UI.selE=null;drawMap();renderInsp();break}}
 
@@ -426,16 +472,17 @@ function act(a,d,b){switch(a){
 const svg=$('#map');let drag=null;
 function pt(e){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(svg.getScreenCTM().inverse())}
 svg.addEventListener('pointerdown',e=>{const g=e.target.closest('[data-n]'),he=e.target.closest('[data-k]');
- if(g){const id=g.dataset.n,p=pt(e),[x,y]=P[id];drag={id,dx:p.x-x,dy:p.y-y,sx:e.clientX,sy:e.clientY,moved:false,snap:JSON.stringify(S)};svg.setPointerCapture(e.pointerId);e.preventDefault()}
+ if(g){const id=g.dataset.n,p=pt(e),[x,y]=S.pos[id];drag={id,dx:p.x-x,dy:p.y-y,sx:e.clientX,sy:e.clientY,moved:false,snap:JSON.stringify(S)};svg.setPointerCapture(e.pointerId);e.preventDefault()}
  else if(he){UI.selE=he.dataset.k;UI.sel=null;drawMap();renderInsp()}
  else if(UI.sel||UI.selE){UI.sel=UI.selE=null;drawMap();renderInsp()}});
 svg.addEventListener('pointermove',e=>{if(!drag)return;if(!drag.moved&&Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)<5)return;drag.moved=true;const p=pt(e);S.pos[drag.id]=[Math.round(p.x-drag.dx),Math.round(p.y-drag.dy)];drawMap()});
-svg.addEventListener('pointerup',()=>{if(!drag)return;const d=drag;drag=null;if(d.moved){hist.push(d.snap);save();return}UI.sel=d.id;UI.selE=null;drawMap();renderInsp()});
+svg.addEventListener('pointerup',()=>{if(!drag)return;const d=drag;drag=null;if(d.moved){hist.push(d.snap);save();drawMap();return}UI.sel=d.id;UI.selE=null;drawMap();renderInsp()});
 
 const hh=()=>document.documentElement.style.setProperty('--hh',document.querySelector('header').offsetHeight+'px');hh();new ResizeObserver(hh).observe(document.querySelector('header'));
 D=localSpeech();$('#speak').hidden=false;
 render();
 })();
 </script>
+
 </body>
 </html>
