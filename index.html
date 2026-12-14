@@ -143,6 +143,14 @@ details.links{display:grid;gap:6px}
 .mt{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.mt button{font-size:14px}
 .lb{display:flex;gap:4px}.lb button{min-width:44px}.lb button.on{background:var(--band);color:var(--bandink);border-color:var(--band)}
 #loopcap{position:absolute;top:66px;right:12px;max-width:min(420px,calc(100% - 24px));background:var(--card);border:2px solid var(--band);border-radius:12px;padding:10px 12px;font-size:15px;display:none;box-shadow:0 6px 20px rgba(0,0,0,.1)}
+.pmap .glow{fill:none;stroke-width:18;stroke-linecap:round;opacity:.3}
+.pmap .g-stuck{stroke:#d4572f}.pmap .g-flex{stroke:#2f9e6a}.pmap .g-tip{stroke:#d99a12}.pmap .g-bridge{stroke:#7a5a9c;opacity:.22}
+#loopcap .key{display:flex;align-items:center;gap:8px;margin-top:4px}#loopcap .key i{width:26px;height:10px;border-radius:6px;opacity:.6}
+#loopcap i.k-stuck{background:#d4572f}#loopcap i.k-flex{background:#2f9e6a}#loopcap i.k-tip{background:#d99a12}#loopcap i.k-bridge{background:#7a5a9c}
+#loopcap b.kh{border-left:6px solid;padding-left:8px}#loopcap b.k-stuck{border-color:#d4572f}#loopcap b.k-flex{border-color:#2f9e6a}#loopcap b.k-tip{border-color:#d99a12}
+#loopcap .hint{display:block;margin-top:4px}
+.loop{cursor:pointer;border-left:6px solid transparent}.loop.k-stuck{border-left-color:#d4572f}.loop.k-flex{border-left-color:#2f9e6a}.loop.k-tip{border-left-color:#d99a12}
+.loop .hint{display:block;margin-top:4px}.br{margin:0;padding-left:20px;font-size:15px}
 #loopcap b{display:block}#loopcap .link{display:block;margin-top:4px;padding:0}
 .pmap .dim{opacity:.12}
 .legend{position:absolute;left:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;background:color-mix(in srgb,var(--card) 90%,transparent);border:1px solid var(--line);border-radius:10px;padding:7px 10px;max-width:calc(100% - 24px)}
@@ -253,9 +261,28 @@ function autoLinks(){const t=target(),o=outcome();if(!t||!has(t.id))return;
 function graph(){const N=S.nodes.filter(n=>n.label.trim()),ok={};N.forEach(n=>ok[n.id]=1);const E=[];
  for(const k in S.edges){const w=S.edges[k],[f,t]=k.split('>');if(w&&ok[f]&&ok[t])E.push({f,t,w,k})}return{N,E,ok}}
 function cycles(N,E){const out={};E.forEach(e=>(out[e.f]=out[e.f]||[]).push(e));const ix={};N.forEach((n,i)=>ix[n.id]=i);const res=[];
- for(const n of N){const s=n.id,path=[s],es=[];const dfs=u=>{if(res.length>60)return;for(const e of out[u]||[]){const v=e.t;if(v===s)res.push({nodes:[...path],edges:[...es,e]});else if(ix[v]>ix[s]&&!path.includes(v)&&path.length<6){path.push(v);es.push(e);dfs(v);path.pop();es.pop()}}};dfs(s)}
+ for(const n of N){const s=n.id,path=[s],es=[];const dfs=u=>{if(res.length>400)return;for(const e of out[u]||[]){const v=e.t;if(v===s)res.push({nodes:[...path],edges:[...es,e]});else if(ix[v]>ix[s]&&!path.includes(v)&&path.length<6){path.push(v);es.push(e);dfs(v);path.pop();es.pop()}}};dfs(s)}
  return res.map(c=>({...c,sign:c.edges.reduce((p,e)=>p*Math.sign(e.w),1),str:c.edges.reduce((p,e)=>p+Math.abs(e.w),0)/c.edges.length})).sort((a,b)=>a.nodes.length-b.nodes.length||b.str-a.str)}
-function loopKind(c){if(c.sign<0)return['Balancing loop','Settles itself down'];const good=c.nodes.some(id=>{const n=NODE(id);return n&&(n.role==='help'||n.role==='outcome')})&&c.edges.every(e=>e.w>0);return good?['Keeps the good stuff going','Keeps the good stuff going']:['Keeps the problem going','Keeps you stuck']}
+/* ---------- curated loops: what keeps them stuck, what keeps them moving, where they meet ---------- */
+const FLEXR=new Set(['help','outcome']);
+function curated(){const g=graph(),all=cycles(g.N,g.E);
+ all.forEach(c=>{const fl=c.nodes.filter(id=>FLEXR.has((NODE(id)||{}).role)).length,pos=c.edges.every(e=>e.w>0);
+  c.type=c.sign<0?'bal':pos?(fl?'flex':'stuck'):(fl&&fl<c.nodes.length?'tip':'stuck');
+  const doms=new Set(c.nodes.map(id=>(NODE(id)||{}).cat).filter(Boolean)).size,t=target();
+  c.sc=c.str*(1+.2*doms)+(t&&c.nodes.includes(t.id)?2:0)+({2:0,3:1.5,4:1.5,5:.5}[c.nodes.length]||0)});
+ const pick=(type,n)=>{const out=[];all.filter(c=>c.type===type).sort((a,b)=>b.sc-a.sc).forEach(c=>{if(out.length>=n)return;
+  if(out.some(o=>c.nodes.filter(id=>o.nodes.includes(id)).length>=c.nodes.length-1&&o.nodes.length>=c.nodes.length))return;out.push(c)});return out};
+ const stuck=pick('stuck',3),flex=pick('flex',3),tip=pick('tip',2);
+ const sN=new Set(stuck.flatMap(c=>c.nodes)),fN=new Set([...flex,...tip].flatMap(c=>c.nodes).concat(g.N.filter(n=>FLEXR.has(n.role)).map(n=>n.id)));
+ const bridges=g.E.filter(e=>(sN.has(e.f)&&fN.has(e.t)&&!sN.has(e.t))||(fN.has(e.f)&&sN.has(e.t)&&!sN.has(e.f))).sort((a,b)=>Math.abs(b.w)-Math.abs(a.w)).slice(0,4);
+ return{all,stuck,flex,tip,bridges}}
+function spotList(C){const L=[];if(C.stuck.length||C.flex.length||C.tip.length)L.push({kind:'overview'});C.stuck.forEach(c=>L.push(c));C.flex.forEach(c=>L.push(c));C.tip.forEach(c=>L.push(c));return L}
+const KIND={stuck:['Keeps them stuck','Keeps you stuck'],flex:['Keeps them moving','Keeps you moving'],tip:['Can tip either way','Can go either way'],bal:['Balancing loop','Settles itself down']};
+function loopText(c){return c.nodes.map(id=>esc(lbl(id))).join(' → ')+' → '+esc(lbl(c.nodes[0]))}
+function tipNote(c){const f=c.nodes.find(id=>FLEXR.has((NODE(id)||{}).role)),s=c.nodes.find(id=>!FLEXR.has((NODE(id)||{}).role));return f&&s?T(`When ${q(lbl(s))} is up, this keeps them stuck. When ${q(lbl(f))} gets going, it turns the other way.`,`When ${q(lbl(s))} is up, it keeps you stuck. When ${q(lbl(f))} gets going, it flips.`):''}
+function bridgeText(e){return`${q(lbl(e.f))} ${e.w>0?T('feeds','makes'):T('weakens','shrinks')} ${q(lbl(e.t))}${e.w>0&&!FLEXR.has((NODE(e.f)||{}).role)?'':''} (${e.w>0?'↑':'↓'}${Math.abs(e.w)})`}
+
+function loopKind(c){if(c.type&&KIND[c.type])return KIND[c.type];if(c.sign<0)return['Balancing loop','Settles itself down'];const good=c.nodes.some(id=>{const n=NODE(id);return n&&(n.role==='help'||n.role==='outcome')})&&c.edges.every(e=>e.w>0);return good?['Keeps the good stuff going','Keeps the good stuff going']:['Keeps the problem going','Keeps you stuck']}
 function leverage(){const{N,E}=graph(),cs=cycles(N,E).filter(c=>c.sign>0),out=[];
  N.forEach(n=>{const inP=E.filter(e=>e.t===n.id&&e.w>0),inN=E.filter(e=>e.t===n.id&&e.w<0),outE=E.filter(e=>e.f===n.id),loops=cs.filter(c=>c.nodes.includes(n.id)).length;
   let why='';const nm=q(n.label);
@@ -276,16 +303,13 @@ function arrange(){const g=graph(),N=g.N;if(!N.length)return;const P={},byId={};
  const t=target(),tid=t&&g.ok[t.id]?t.id:N[0].id;P[tid]=[0,0];
  const free=(x,y,n)=>{const b=box(n);return!Object.keys(P).some(id=>{const[mx,my]=P[id],c=box(byId[id]);return Math.abs(mx-x)<(b.w+c.w)/2+26&&Math.abs(my-y)<(b.h+c.h)/2+22})};
  const spot=(x0,y0,n,dx,dy)=>{for(let r=0;r<1600;r+=35)for(let a=0;a<16;a++){const ang=Math.atan2(dy,dx)+(a%2?1:-1)*Math.ceil(a/2)*Math.PI/8,x=x0+r*1.4*Math.cos(ang),y=y0+r*Math.sin(ang);if(free(x,y,n))return[Math.round(x),Math.round(y)]}return[x0,y0]};
- /* pick the clearest loops: through the main problem, short, strong, not sharing nodes */
- const cs=cycles(N,g.E).map(c=>({...c,sc:(c.nodes.includes(tid)?10:0)+(c.sign>0?3:0)+c.str+({2:0,3:2.5,4:2}[c.nodes.length]||-1)})).sort((a,b)=>b.sc-a.sc);
- const used=new Set(),pick=[];
- for(const c of cs){const others=c.nodes.filter(id=>id!==tid),ov=others.filter(id=>used.has(id)).length;if(ov===0||(ov===1&&others.length>=3)){pick.push(c);others.forEach(id=>used.add(id))}if(pick.length>=4)break}
- const petals=pick.filter(c=>c.nodes.includes(tid)),rest=pick.filter(c=>!c.nodes.includes(tid)),m=petals.length;
- const ring=(c,start,theta,dist)=>{const i0=c.nodes.indexOf(start),seq=c.nodes.slice(i0).concat(c.nodes.slice(0,i0)),k=seq.length,r=k===2?160:Math.max(170,150/Math.sin(Math.PI/k)),S0=P[start];
-  const cx=S0[0]+1.4*(dist||r)*Math.cos(theta),cy=S0[1]+(dist||r)*Math.sin(theta);
-  seq.forEach((id,j)=>{if(P[id])return;const ph=theta+Math.PI+j*2*Math.PI/k,x=cx+1.4*r*Math.cos(ph),y=cy+r*Math.sin(ph);P[id]=free(x,y,byId[id])?[Math.round(x),Math.round(y)]:spot(x,y,byId[id],x-S0[0],y-S0[1])})};
- petals.forEach((c,i)=>ring(c,tid,m===1?0:i*2*Math.PI/m+(m===2?0:Math.PI/6)));
- rest.forEach((c,i)=>{const anchor=c.nodes.find(id=>P[id]);if(anchor){const[ax,ay]=P[anchor];ring(c,anchor,Math.atan2(ay,ax)||i,0)}else{const ang=Math.PI/2+i*1.3,x=Math.cos(ang)*700,y=Math.sin(ang)*450;const first=c.nodes[0];P[first]=spot(x,y,byId[first],x,y);ring(c,first,ang,0)}});
+ /* stuck side on the left, moving side on the right, each laid around a circle in loop order */
+ const C=curated(),uniq=a=>[...new Set(a)];
+ const stuckSeq=uniq([tid,...C.stuck.flatMap(c=>{const i0=c.nodes.indexOf(tid);return i0<0?c.nodes:c.nodes.slice(i0).concat(c.nodes.slice(0,i0))})]);
+ const flexSeq=uniq([...C.flex,...C.tip].flatMap(c=>c.nodes).concat(N.filter(n=>FLEXR.has(n.role)).map(n=>n.id))).filter(id=>!stuckSeq.includes(id));
+ const circle=(ids,cx,startAng)=>{const n=ids.length;if(!n)return 0;const ry=n<2?0:Math.max(190,n*46),rx=ry*1.25;ids.forEach((id,k)=>{const a=startAng+k*2*Math.PI/n;P[id]=[Math.round(cx+rx*Math.cos(a)),Math.round(ry*Math.sin(a))]});return rx};
+ delete P[tid];const rxS=circle(stuckSeq,0,0);
+ circle(flexSeq,rxS+(flexSeq.length>1?Math.max(190,flexSeq.length*46)*1.25:0)+330,Math.PI);
  /* everything else sits next to whatever it connects to most */
  const o=outcome();if(o&&g.ok[o.id]&&!P[o.id]){const top=Math.min(...Object.values(P).map(p=>p[1]))-170;P[o.id]=spot(0,top,o,0,-1)}
  /* everything else goes on an outer ring, beside what it connects to most */
@@ -300,20 +324,25 @@ function clip(cx,cy,hw,hh,tx,ty){const dx=tx-cx,dy=ty-cy;if(!dx&&!dy)return[cx,c
 let G;
 function drawMap(){G=graph();G.N.forEach(n=>{if(!S.pos[n.id])place(n)});const svg=$('#map'),byId={};G.N.forEach(n=>byId[n.id]=n);const P=S.pos;
  if(!drag)svg.setAttribute('viewBox',viewFor(G.N).join(' '));
- G.cs=cycles(G.N,G.E);if(UI.loop!=null&&!G.cs[UI.loop])UI.loop=null;const LP=UI.loop!=null?G.cs[UI.loop]:null,LK=LP?new Set(LP.edges.map(e=>e.k)):null;
- const hi=LP?new Set(LP.nodes):UI.sel?new Set([UI.sel,...G.E.filter(e=>e.f===UI.sel||e.t===UI.sel).flatMap(e=>[e.f,e.t])]):null;
+ G.C=curated();G.SP=spotList(G.C);if(UI.loop!=null&&!G.SP[UI.loop])UI.loop=null;const LP=UI.loop!=null?G.SP[UI.loop]:null,GL={};
+ const mark=(c,t)=>c.edges.forEach(e=>{if(!GL[e.k])GL[e.k]=t});
+ if(LP){if(LP.kind==='overview'){G.C.stuck.slice(0,2).forEach(c=>mark(c,'stuck'));G.C.flex.slice(0,2).forEach(c=>mark(c,'flex'));G.C.tip.slice(0,1).forEach(c=>mark(c,'tip'));G.C.bridges.forEach(e=>{if(!GL[e.k])GL[e.k]='bridge'})}else mark(LP,LP.type)}
+ const LK=LP?new Set(Object.keys(GL)):null,LN=LP?new Set(G.E.filter(e=>GL[e.k]).flatMap(e=>[e.f,e.t])):null;
+ const hi=LP?LN:UI.sel?new Set([UI.sel,...G.E.filter(e=>e.f===UI.sel||e.t===UI.sel).flatMap(e=>[e.f,e.t])]):null;
  const defs=`<defs>${['p','n'].map(k=>`<marker id="m${k}" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="13" markerHeight="13" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--${k==='p'?'pos':'neg'})"/></marker>`).join('')}</defs>`;
  const eh=G.E.map(e=>{const a=byId[e.f],b=byId[e.t],[ax,ay]=P[e.f],[bx,by]=P[e.t],A=box(a),B=box(b);const rev=G.E.some(x=>x.f===e.t&&x.t===e.f);
   let cx=(ax+bx)/2,cy=(ay+by)/2;if(rev){const dx=bx-ax,dy=by-ay,l=Math.hypot(dx,dy)||1;cx+=-dy/l*46;cy+=dx/l*46}
   const[sx,sy]=clip(ax,ay,A.w/2+3,A.h/2+3,cx,cy),[ex,ey]=clip(bx,by,B.w/2+7,B.h/2+7,cx,cy),lx=.25*sx+.5*cx+.25*ex,ly=.25*sy+.5*cy+.25*ey,d=`M${sx},${sy} Q${cx},${cy} ${ex},${ey}`,k=e.w>0?'pos':'neg',inL=LK&&LK.has(e.k),dim=LP?!inL:hi&&!(e.f===UI.sel||e.t===UI.sel);
-  return`<g class="edge ${k}${UI.selE===e.k?' sel':''}${dim?' dim':''}" data-k="${e.k}"><path class="v" d="${d}" stroke-width="${(1.8+Math.abs(e.w)*.4+(inL?3:0)).toFixed(1)}" marker-end="url(#m${k[0]})"/><path class="hit" d="${d}"/><rect x="${lx-21}" y="${ly-13}" width="42" height="26" rx="13"/><text x="${lx}" y="${ly+5}">${e.w>0?'↑':'↓'} ${Math.abs(e.w)}</text></g>`}).join('');
+  return`<g class="edge ${k}${UI.selE===e.k?' sel':''}${dim?' dim':''}" data-k="${e.k}">${inL?`<path class="glow g-${GL[e.k]}" d="${d}"/>`:''}<path class="v" d="${d}" stroke-width="${(1.8+Math.abs(e.w)*.4+(inL?3:0)).toFixed(1)}" marker-end="url(#m${k[0]})"/><path class="hit" d="${d}"/><rect x="${lx-21}" y="${ly-13}" width="42" height="26" rx="13"/><text x="${lx}" y="${ly+5}">${e.w>0?'↑':'↓'} ${Math.abs(e.w)}</text></g>`}).join('');
  const nh=G.N.map(n=>{const{L,w,h}=box(n),[x,y]=P[n.id],o=n.role==='outcome',t=n.role==='target';
   return`<g class="node ${o?'t-outcome':'cat'}${t?' tgt':''}${UI.sel===n.id?' sel':''}${hi&&!hi.has(n.id)?' dim':''}" style="--c:${CC[n.cat]||'#9a9a9a'}" data-n="${n.id}" transform="translate(${x-w/2},${y-h/2})"><rect width="${w}" height="${h}" rx="16"/>${o?'':`<text class="tag" x="${w/2}" y="20" text-anchor="middle">${esc(catName(n.cat)||'?')}</text>`}<text>${L.map((l,i)=>`<tspan x="${w/2}" y="${(o?28:42)+i*20}" text-anchor="middle">${esc(l)}</tspan>`).join('')}</text></g>`}).join('');
  svg.innerHTML=defs+'<g>'+eh+'</g><g>'+nh+'</g>';loopBar();
  $('#empty').style.display=G.N.length?'none':'grid';$('#eh').textContent='Your map shows up here';$('#ep').textContent='It fills in as you answer.'}
-function loopBar(){const n=G.cs.length,el=$('#loopbar'),cap=$('#loopcap');
- el.innerHTML=n?`<button data-act="loopprev" aria-label="Previous loop">‹</button><button data-act="loopshow" class="${UI.loop!=null?'on':''}">${UI.loop==null?`Show loops (${n})`:`Loop ${UI.loop+1} of ${n}`}</button><button data-act="loopnext" aria-label="Next loop">›</button>`:'';
- const c=UI.loop!=null&&G.cs[UI.loop];cap.style.display=c?'block':'none';if(c)cap.innerHTML=`<b>${esc(T(...loopKind(c)))}</b>${c.nodes.map(id=>esc(lbl(id))).join(' → ')} → ${esc(lbl(c.nodes[0]))}<button class="link" data-act="loopshow">Show everything</button>`}
+function loopBar(){const L=G.SP,n=L.length,el=$('#loopbar'),cap=$('#loopcap');
+ el.innerHTML=n?`<button data-act="loopprev" aria-label="Previous">‹</button><button data-act="loopshow" class="${UI.loop!=null?'on':''}">${UI.loop==null?'Show loops':UI.loop===0?'Stuck vs. moving':`Loop ${UI.loop} of ${n-1}`}</button><button data-act="loopnext" aria-label="Next">›</button>`:'';
+ const c=UI.loop!=null&&L[UI.loop];cap.style.display=c?'block':'none';if(!c)return;
+ cap.innerHTML=c.kind==='overview'?`<b>${T('Stuck vs. moving','Stuck vs. moving')}</b><span class="key"><i class="k-stuck"></i>${esc(T(...KIND.stuck))}</span><span class="key"><i class="k-flex"></i>${esc(T(...KIND.flex))}</span>${G.C.tip.length?`<span class="key"><i class="k-tip"></i>${esc(T(...KIND.tip))}</span>`:''}${G.C.bridges.length?`<span class="key"><i class="k-bridge"></i>${T('Where they meet','Where they meet')}</span>`:''}${G.C.flex.length?'':`<span class="hint">${T('No loops that keep them moving yet. Step 4 asks about these.','No loops that keep you moving yet. Step 4 asks about these.')}</span>`}<button class="link" data-act="loopshow">Show everything</button>`
+ :`<b class="kh k-${c.type}">${esc(T(...KIND[c.type]))}</b>${loopText(c)}${c.type==='tip'?`<span class="hint">${tipNote(c)}</span>`:''}<button class="link" data-act="loopshow">Show everything</button>`}
 function legend(){$('#legend').innerHTML=Object.keys(CATS).map(k=>`<span><i style="border-color:${CC[k]};background:color-mix(in srgb,${CC[k]} 25%,transparent)"></i>${esc(catName(k))}</span>`).join('')+`<span><i class="ln"></i>${T('increases','makes it grow')}</span><span><i class="ln d"></i>${T('decreases','makes it shrink')}</span>`}
 function catChips(id,cur){return`<div class="chips">${Object.keys(CATS).map(k=>`<button data-act="cat" data-id="${id}" data-v="${k}" class="${cur===k?'on':''}" style="--c:${CC[k]}">${esc(catName(k))}</button>`).join('')}</div>`}
 function catLine(n){if(!n.label.trim()||n.role==='outcome')return'';
@@ -363,7 +392,9 @@ ${hs.map(h=>{const others=G2.N.filter(m=>m.id!==h.id&&m.role!=='outcome'&&m.role
  <div class="chips">${others.map(m=>{const k=m.id+'>'+h.id,on=S.edges[k]<0;return`<button data-act="tog" data-k="${k}" data-v="-5" class="lk ${on?'down':''}">${on?'↓ ':''}${esc(m.label)}</button>`}).join('')}</div>
  ${S.nodes.filter(n=>n.role==='barrier'&&n.ref===h.id).map(n=>card(n,{noLinks:true})).join('')}${addBtn('barrier',h.id,T('Add something new','Add something new'))}
  <div class="lbl">${T(`Does ${q(h.label)} ease any of these?`,`Does ${q(h.label)} make any of these better?`)}</div>
- <div class="chips">${others.filter(m=>m.role!=='target').map(m=>{const k=h.id+'>'+m.id,on=S.edges[k]<0;return`<button data-act="tog" data-k="${k}" data-v="-4" class="lk ${on?'down':''}">${on?'↓ ':''}${esc(m.label)}</button>`}).join('')}</div>`:'';
+ <div class="chips">${others.filter(m=>m.role!=='target').map(m=>{const k=h.id+'>'+m.id,on=S.edges[k]<0;return`<button data-act="tog" data-k="${k}" data-v="-4" class="lk ${on?'down':''}">${on?'↓ ':''}${esc(m.label)}</button>`}).join('')}</div>
+ ${(()=>{const o=outcome(),hs2=liveRole('help').filter(x=>x.id!==h.id);let qs='';if(o&&has(o.id)){qs+=yn(h.id+'>'+o.id,5,T(`Does ${q(h.label)} move them toward ${q(o.label)}?`,`Does ${q(h.label)} help you get to ${q(o.label)}?`))+yn(o.id+'>'+h.id,5,T(`When ${q(o.label)} is going well, does ${q(h.label)} come more easily?`,`When ${q(o.label)} is going well, is ${q(h.label)} easier to do?`))}
+  hs2.forEach(x=>{qs+=yn(h.id+'>'+x.id,5,T(`Does ${q(h.label)} make ${q(x.label)} easier?`,`Does ${q(h.label)} make ${q(x.label)} easier?`))});return qs?`<div class="lbl">${T('When things go well','When things go well')}</div>${qs}`:''})()}`:'';
  return card(h,{noLinks:true,extra:blockers})}).join('')}${addBtn('help')}`}
 const EQ={affect:['Which feelings show up most around this?','What feelings come with this?'],cognition:['What thoughts or rules come up?','What goes through your head?'],attention:['Where does attention get stuck?','Where does your mind keep going?'],self:['What story do they tell about themselves here?','What do you think about yourself when this happens?'],motivation:['What matters to them in this? What do they want?','What do you care about here?'],behavior:['What do they do more of, or less of?','What do you do more of, or less of?'],biology:['How are sleep, energy, eating and health?','How are your sleep, energy and eating?'],social:['Who is part of this? Who do they lean on or pull away from?','Who’s part of this? Who do you see less of?'],context:['What in their surroundings keeps this going?','What’s going on around you that keeps this going?']};
 function s4(){const g=graph(),seen=new Set(g.N.filter(n=>n.role!=='outcome').map(n=>n.cat)),miss=Object.keys(CATS).filter(k=>!seen.has(k)),others=ofRole('other');
@@ -374,7 +405,12 @@ ${others.map(n=>{if(n.label.trim())UI.links[n.id]=UI.links[n.id]??true;return ca
 ${others.length?`<p class="hint">${T('Open Links on each one to connect it.','Open Links to connect it to the rest.')}</p>`:''}`}
 function s5(){const g=graph(),cs=cycles(g.N,g.E),lv=leverage(),opts=g.N.filter(n=>n.role!=='outcome');
  return`<h2>Where do you want to start?</h2>
-${cs.length?`<div class="box"><div class="lbl">${T('Loops on the map','Loops on your map')}</div><p class="hint">Tap one to see it on the map.</p>${cs.slice(0,8).map((c,i)=>`<div class="loop" data-act="showloop" data-i="${i}" role="button" tabindex="0" style="cursor:pointer"><b>${esc(T(...loopKind(c)))}</b>${c.nodes.map(id=>esc(lbl(id))).join(' → ')} → ${esc(lbl(c.nodes[0]))}</div>`).join('')}</div>`:''}
+${(()=>{const C=curated(),L=spotList(C),ix=c=>L.indexOf(c),card=c=>`<div class="loop k-${c.type}" data-act="showloop" data-i="${ix(c)}" role="button" tabindex="0"><b>${esc(T(...KIND[c.type]))}</b>${loopText(c)}${c.type==='tip'?`<span class="hint">${tipNote(c)}</span>`:''}</div>`;
+ if(!C.all.length)return'';return`<div class="box"><div class="lbl">${T('What keeps them stuck','What keeps you stuck')}</div>${C.stuck.length?C.stuck.map(card).join(''):'<p class="hint">None found.</p>'}
+ <div class="lbl">${T('What keeps them moving','What keeps you moving')}</div>${C.flex.length?C.flex.map(card).join(''):`<p class="hint">${T('Nothing yet. In step 4, answer the “When things go well” questions.','Nothing yet. Step 4 has questions about this.')}</p>`}
+ ${C.tip.length||C.bridges.length?`<div class="lbl">${T('Where they meet','Where they meet')}</div>${C.tip.map(card).join('')}${C.bridges.length?`<ul class="br">${C.bridges.map(e=>`<li>${bridgeText(e)}</li>`).join('')}</ul>`:''}`:''}
+ <button class="pri" data-act="showloop" data-i="0" style="justify-self:start">${T('See stuck vs. moving on the map','See it on the map')}</button>
+ <details><summary class="hint" style="cursor:pointer">All loops (${C.all.length})</summary>${C.all.slice(0,60).map(c=>`<p class="hint" style="margin:4px 0">${loopText(c)}</p>`).join('')}</details></div>`})()}
 ${lv.length?`<div class="box"><div class="lbl">${T('Places to push','Places to push')}</div>${lv.map(x=>`<p class="why">${x.why}</p>`).join('')}</div>`:''}
 ${opts.length?`<div class="box"><div class="lbl">${T('Pick one to work on first','Pick one to start with')}</div><div class="chips">${opts.map(n=>`<button data-act="focus" data-v="${n.id}" class="${S.plan.focus===n.id?'on':''}">${esc(n.label)}</button>`).join('')}</div></div>`:''}
 <div class="box"><label class="lbl">One small step for this week<input type="text" data-b="plan.step" value="${esc(S.plan.step)}" style="margin-top:6px"></label>
@@ -501,8 +537,8 @@ function act(a,d,b){switch(a){
  case'example':commit(example);break;
  case'arrange':commit(arrange);break;
  case'loopshow':UI.loop=UI.loop==null?0:null;UI.sel=UI.selE=null;drawMap();renderInsp();break;
- case'loopnext':{const n=(G.cs||[]).length;if(n){UI.loop=UI.loop==null?0:(UI.loop+1)%n;drawMap()}break}
- case'loopprev':{const n=(G.cs||[]).length;if(n){UI.loop=UI.loop==null?n-1:(UI.loop-1+n)%n;drawMap()}break}
+ case'loopnext':{const n=(G.SP||[]).length;if(n){UI.loop=UI.loop==null?0:(UI.loop+1)%n;drawMap()}break}
+ case'loopprev':{const n=(G.SP||[]).length;if(n){UI.loop=UI.loop==null?n-1:(UI.loop-1+n)%n;drawMap()}break}
  case'showloop':UI.loop=+d.i;UI.sel=UI.selE=null;drawMap();renderInsp();break;
  case'summary':summary();break;
  case'copysum':copy(summaryText(),'Summary copied');break;
