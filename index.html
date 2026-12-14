@@ -109,6 +109,11 @@ details.links{display:grid;gap:6px}
 .fold .it,.dlg .it{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 10px;border-radius:10px;background:var(--soft)}
 .fold .it span{flex:1 1 180px;font-size:15px}
 .dlg .row{display:flex;gap:8px;flex-wrap:wrap}
+.push{display:grid;gap:6px;padding:10px 12px;border-radius:12px;background:var(--soft);border-left:5px solid var(--acc)}
+.push p{margin:0;font-size:15px}.push b{font-size:16px}.push button{justify-self:start;min-height:38px;font-size:14px}
+.push button.on{background:var(--band);color:var(--bandink);border-color:var(--band)}
+.try span{font-weight:700}.pill{display:inline-block;font:700 13px Outfit,sans-serif;padding:1px 7px;border-radius:999px;border:1.5px solid}
+.pill.up{color:var(--pos);border-color:var(--pos)}.pill.down{color:var(--neg);border-color:var(--neg)}
 .priv{font-size:14px;color:var(--mut);margin:0}
 @media(max-width:860px){main{grid-template-columns:minmax(0,1fr);height:auto}#panel{border-right:0;order:2}#mapwrap{order:1;height:58vh;min-height:380px}}
 </style>
@@ -282,15 +287,35 @@ function loopText(c){return c.nodes.map(id=>esc(lbl(id))).join(' → ')+' → '+
 function tipNote(c){const f=c.nodes.find(id=>FLEXR.has((NODE(id)||{}).role)),s=c.nodes.find(id=>!FLEXR.has((NODE(id)||{}).role));return f&&s?T(`When ${q(lbl(s))} is up, this keeps them stuck. When ${q(lbl(f))} gets going, it turns the other way.`,`When ${q(lbl(s))} is up, it keeps you stuck. When ${q(lbl(f))} gets going, it flips.`):''}
 function bridgeText(e){return`${q(lbl(e.f))} ${e.w>0?T('feeds','makes'):T('weakens','shrinks')} ${q(lbl(e.t))}${e.w>0&&!FLEXR.has((NODE(e.f)||{}).role)?'':''} (${e.w>0?'↑':'↓'}${Math.abs(e.w)})`}
 
+/* ---------- places to push: specific links and the most workable thing feeding each hub ---------- */
+const MOD={behavior:1,attention:.9,cognition:.85,context:.8,biology:.8,social:.75,motivation:.7,self:.6,affect:.5};
+const TRY={behavior:['Change when, where or how often it happens.','Try changing when or where you do it.'],attention:['Practice noticing when attention gets pulled there, and steering it back.','Practice catching when your mind goes there, and bringing it back.'],cognition:['Practice unhooking from the thought instead of arguing with it.','Practice noticing the thought without doing what it says.'],context:['Change the setting, or plan ahead for it.','Change the setting, or plan ahead for it.'],biology:['Build a sleep, food or movement routine around it.','Work on sleep, food or moving your body.'],social:['Plan one contact, or change one interaction.','Plan one small move with a person.'],motivation:['Tie it to what they care about.','Connect it to what you care about.'],self:['Hold the self-story more lightly.','Notice the story about yourself without buying it.'],affect:['Make room for the feeling, and work on what feeds it.','Let the feeling be there, and work on what feeds it.']};
+const tryFor=id=>{const n=NODE(id);return n&&TRY[n.cat]?T(...TRY[n.cat]):''};
+function leverage(){const g=graph(),C=curated(),out=[];if(!g.E.length)return out;
+ const stuck=C.all.filter(c=>c.type==='stuck').sort((a,b)=>b.sc-a.sc).slice(0,12);if(!stuck.length&&!liveRole('help').length)return out;
+ const inLoops={},nodeLoops={};stuck.forEach(c=>{c.edges.forEach(e=>inLoops[e.k]=(inLoops[e.k]||0)+1);c.nodes.forEach(id=>nodeLoops[id]=(nodeLoops[id]||0)+1)});
+ const mod=id=>MOD[(NODE(id)||{}).cat]||.6,many=n=>n>=3?T('many of the stuck loops','lots of the stuck loops'):n===2?T('two stuck loops','two stuck loops'):T('a stuck loop','a stuck loop'),used=new Set();
+ /* 1. links to break */
+ const tid0=(target()||{}).id,links=g.E.filter(e=>e.w>0&&inLoops[e.k]&&e.f!==tid0&&!FLEXR.has((NODE(e.f)||{}).role)).map(e=>({e,s:inLoops[e.k]*e.w/10*mod(e.f)})).sort((a,b)=>b.s-a.s);
+ links.forEach(({e})=>{if(out.filter(x=>x.kind==='link').length>=2||used.has(e.f))return;used.add(e.f);
+  out.push({kind:'link',id:e.f,head:T('Break this link','Break this link'),
+   html:`${q(lbl(e.f))} → ${q(lbl(e.t))} <span class="pill up">↑${e.w}</span><br>${T(`This link is part of ${many(inLoops[e.k])}, and ${q(lbl(e.f))} is something they can work on directly.`,`This link is part of ${many(inLoops[e.k])}, and ${q(lbl(e.f))} is something you can change.`)}`,
+   try:tryFor(e.f),txt:`Break the link ${lbl(e.f)} → ${lbl(e.t)} (+${e.w}). Idea: ${tryFor(e.f)}`})});
+ /* 2. the busiest hub (not the main problem) and its most workable feeder */
+ const t=target(),hard=id=>nodeLoops[id]*(1.2-mod(id)),hub=Object.keys(nodeLoops).filter(id=>id!==(t&&t.id)&&!FLEXR.has((NODE(id)||{}).role)&&mod(id)<.8).sort((a,b)=>hard(b)-hard(a))[0];
+ if(hub){const feeds=g.E.filter(e=>e.t===hub&&e.w>0&&e.f!==(t&&t.id)).map(e=>({e,s:e.w/10*mod(e.f)*(1+(nodeLoops[e.f]?.5:0))})).sort((a,b)=>b.s-a.s);
+  if(feeds.length){const best=feeds[0].e;
+   out.push({kind:'hub',id:best.f,head:T(`What feeds ${q(lbl(hub))} most`,`What feeds ${q(lbl(hub))} most`),
+    html:`${feeds.slice(0,3).map(({e})=>`${q(lbl(e.f))} <span class="pill up">↑${e.w}</span>`).join(' · ')}<br>${T(`${q(lbl(hub))} sits in ${many(nodeLoops[hub])}, but it’s hard to change head-on. The most workable way in is ${q(lbl(best.f))}.`,`${q(lbl(hub))} is in ${many(nodeLoops[hub])}, but it’s hard to change directly. The easiest way in is ${q(lbl(best.f))}.`)}`,
+    try:tryFor(best.f),txt:`What feeds ${lbl(hub)} most: ${feeds.slice(0,3).map(({e})=>lbl(e.f)+' (+'+e.w+')').join(', ')}. Most workable: ${lbl(best.f)}. Idea: ${tryFor(best.f)}`})}}
+ /* 3. clear the way for what helps */
+ const hp=liveRole('help').map(h=>({h,b:g.E.filter(e=>e.t===h.id&&e.w<0).sort((a,b)=>a.w-b.w)[0]})).filter(x=>x.b).sort((a,b)=>a.b.w-b.b.w)[0];
+ if(hp){const b=hp.b,up=g.E.filter(e=>e.t===b.f&&e.w>0).sort((a,c)=>c.w-a.w)[0];
+  out.push({kind:'help',id:up?up.f:b.f,head:T(`Clear the way for ${q(hp.h.label)}`,`Make room for ${q(hp.h.label)}`),
+   html:`${q(lbl(b.f))} gets in its way <span class="pill down">↓${-b.w}</span>${up?T(`, and ${q(lbl(b.f))} mostly comes from ${q(lbl(up.f))} <span class="pill up">↑${up.w}</span>. Working on ${q(lbl(up.f))} helps on both sides.`,`, and ${q(lbl(b.f))} mostly comes from ${q(lbl(up.f))} <span class="pill up">↑${up.w}</span>. Changing ${q(lbl(up.f))} helps both ways.`):'.'}`,
+   try:tryFor(up?up.f:b.f),txt:`Clear the way for ${hp.h.label}: ${lbl(b.f)} blocks it (${b.w})${up?`, and comes mostly from ${lbl(up.f)} (+${up.w})`:''}. Idea: ${tryFor(up?up.f:b.f)}`})}
+ return out}
 function loopKind(c){if(c.type&&KIND[c.type])return KIND[c.type];if(c.sign<0)return['Balancing loop','Settles itself down'];const good=c.nodes.some(id=>{const n=NODE(id);return n&&(n.role==='help'||n.role==='outcome')})&&c.edges.every(e=>e.w>0);return good?['Keeps the good stuff going','Keeps the good stuff going']:['Keeps the problem going','Keeps you stuck']}
-function leverage(){const{N,E}=graph(),cs=cycles(N,E).filter(c=>c.sign>0),out=[];
- N.forEach(n=>{const inP=E.filter(e=>e.t===n.id&&e.w>0),inN=E.filter(e=>e.t===n.id&&e.w<0),outE=E.filter(e=>e.f===n.id),loops=cs.filter(c=>c.nodes.includes(n.id)).length;
-  let why='';const nm=q(n.label);
-  if(n.role==='help'&&inN.length)why=T(`${nm} helps, but ${inN.map(e=>q(lbl(e.f))).join(' and ')} ${inN.length>1?'keep':'keeps'} it down. Clearing that may matter more than “doing more of it.”`,`${nm} helps, but ${inN.map(e=>q(lbl(e.f))).join(' and ')} ${inN.length>1?'get':'gets'} in the way of it.`);
-  else if(loops&&outE.length>=2&&n.role!=='target')why=T(`${nm} sits in ${loops} loop${loops>1?'s':''} and affects ${outE.length} things. Changing it could ripple.`,`${nm} is part of ${loops} loop${loops>1?'s':''} and affects ${outE.length} things. Changing it could help a lot.`);
-  else if(inP.length>=3)why=T(`${nm} is pushed up by ${inP.length} things. Going straight at it means pushing against all of them.`,`${nm} has ${inP.length} things pushing it up. It might be easier to start with one of those.`);
-  if(why)out.push({id:n.id,why,score:loops*3+outE.length+(n.role==='help'?inN.length*2:0)})});
- return out.sort((a,b)=>b.score-a.score).slice(0,3)}
 
 /* ---------- map ---------- */
 function wrap(t,n){const w=String(t).split(/\s+/),L=[];let c='';for(const x of w){if((c+' '+x).trim().length>n&&c){L.push(c);c=x}else c=(c+' '+x).trim()}if(c)L.push(c);if(L.length>3){L.length=3;L[2]=L[2].slice(0,n-1)+'…'}return L}
@@ -411,7 +436,7 @@ ${(()=>{const C=curated(),L=spotList(C),ix=c=>L.indexOf(c),card=c=>`<div class="
  ${C.tip.length||C.bridges.length?`<div class="lbl">${T('Where they meet','Where they meet')}</div>${C.tip.map(card).join('')}${C.bridges.length?`<ul class="br">${C.bridges.map(e=>`<li>${bridgeText(e)}</li>`).join('')}</ul>`:''}`:''}
  <button class="pri" data-act="showloop" data-i="0" style="justify-self:start">${T('See stuck vs. moving on the map','See it on the map')}</button>
  <details><summary class="hint" style="cursor:pointer">All loops (${C.all.length})</summary>${C.all.slice(0,60).map(c=>`<p class="hint" style="margin:4px 0">${loopText(c)}</p>`).join('')}</details></div>`})()}
-${lv.length?`<div class="box"><div class="lbl">${T('Places to push','Places to push')}</div>${lv.map(x=>`<p class="why">${x.why}</p>`).join('')}</div>`:''}
+${lv.length?`<div class="box"><div class="lbl">${T('Places to push','Places to push')}</div>${lv.map(x=>`<div class="push"><b>${x.head}</b><p>${x.html}</p>${x.try?`<p class="try"><span>Idea:</span> ${esc(x.try)}</p>`:''}<button data-act="focus" data-v="${x.id}" class="${S.plan.focus===x.id?'on':''}">${S.plan.focus===x.id?'Starting here ✓':T('Start here','Start here')}</button></div>`).join('')}</div>`:''}
 ${opts.length?`<div class="box"><div class="lbl">${T('Pick one to work on first','Pick one to start with')}</div><div class="chips">${opts.map(n=>`<button data-act="focus" data-v="${n.id}" class="${S.plan.focus===n.id?'on':''}">${esc(n.label)}</button>`).join('')}</div></div>`:''}
 <div class="box"><label class="lbl">One small step for this week<input type="text" data-b="plan.step" value="${esc(S.plan.step)}" style="margin-top:6px"></label>
 <label class="lbl">How will ${T('we','you')} know it helped?<input type="text" data-b="plan.measure" value="${esc(S.plan.measure)}" style="margin-top:6px"></label></div>
@@ -440,7 +465,7 @@ function openModal(h){$('#dlg').innerHTML=h;$('#modal').classList.add('show')}
 function closeModal(){$('#modal').classList.remove('show')}
 const withCat=n=>n.label+(n.cat&&n.role!=='outcome'?` (${catName(n.cat).toLowerCase()})`:'');
 const RN={target:['Main problem','Main thing'],outcome:['Wants instead','What I want instead'],before:['Comes before','Before'],after:['Comes after','After'],between:['In between','In between'],help:['Helps','Helps'],barrier:['Gets in the way of what helps','Gets in the way of what helps'],other:['Also part of the picture','Also part of it']};
-function sumData(){const g=graph(),cs=cycles(g.N,g.E),groups=Object.keys(RN).map(r=>[T(...RN[r]),g.N.filter(n=>n.role===r).map(withCat)]).filter(x=>x[1].length);return{g,cs,groups,lv:leverage()}}
+function sumData(){const g=graph(),Cc=curated(),cs=[...Cc.stuck,...Cc.flex,...Cc.tip],groups=Object.keys(RN).map(r=>[T(...RN[r]),g.N.filter(n=>n.role===r).map(withCat)]).filter(x=>x[1].length);return{g,cs,groups,lv:leverage()}}
 function summary(){const s=sumData(),svg=$('#map').cloneNode(true);svg.removeAttribute('id');svg.querySelectorAll('.hit').forEach(e=>e.remove());svg.querySelectorAll('.sel,.dim').forEach(e=>e.classList.remove('sel','dim'));
  const sec=(h,b)=>b?`<section><h3>${h}</h3>${b}</section>`:'',ul=a=>a.length?`<ul>${a.map(x=>`<li>${x}</li>`).join('')}</ul>`:'';
  openModal(`<div class="hd"><h2>${T('PLAN summary','My PLAN')}</h2><div style="display:flex;gap:8px"><button class="pri" data-act="copysum">Copy as text</button><button data-act="close">Close</button></div></div>
@@ -448,12 +473,12 @@ function summary(){const s=sumData(),svg=$('#map').cloneNode(true);svg.removeAtt
  ${s.g.N.length?`<section>${svg.outerHTML}</section>`:''}
  ${s.groups.map(([h,a])=>sec(esc(h),ul(a.map(esc)))).join('')}
  ${sec('Loops',ul(s.cs.slice(0,8).map(c=>`<b>${esc(T(...loopKind(c)))}</b>: ${esc(c.nodes.map(lbl).join(' → ')+' → '+lbl(c.nodes[0]))}`)))}
- ${sec(T('Places to push','Places to push'),ul(s.lv.map(x=>x.why)))}
+ ${sec(T('Places to push','Places to push'),ul(s.lv.map(x=>`<b>${x.head}</b>: ${x.html.replace(/<br>/g,' ')}${x.try?` <i>Idea: ${esc(x.try)}</i>`:''}`)))}
  ${sec('Where to start',(S.plan.focus||S.plan.step||S.plan.measure)?`<p>${has(S.plan.focus)?`<b>${esc(lbl(S.plan.focus))}</b><br>`:''}${S.plan.step?`Small step: ${esc(S.plan.step)}<br>`:''}${S.plan.measure?`How we’ll know: ${esc(S.plan.measure)}`:''}</p>`:'')}</div>`)}
 function summaryText(){const s=sumData(),L=['PLAN'+(S.meta.name?' · '+S.meta.name:'')+' · '+S.meta.date];const strip=x=>x.replace(/<[^>]+>/g,'').replace(/&[a-z#0-9]+;/g,m=>({'&amp;':'&','&lt;':'<','&gt;':'>','&quot;':'"','&#39;':"'"})[m]||m);
  s.groups.forEach(([h,a])=>{L.push('',h+':');a.forEach(x=>L.push('  • '+x))});
  if(s.cs.length){L.push('','Loops:');s.cs.slice(0,8).forEach(c=>L.push('  • '+T(...loopKind(c))+': '+c.nodes.map(lbl).join(' → ')+' → '+lbl(c.nodes[0])))}
- if(s.lv.length){L.push('','Places to push:');s.lv.forEach(x=>L.push('  • '+strip(x.why)))}
+ if(s.lv.length){L.push('','Places to push:');s.lv.forEach(x=>L.push('  • '+x.txt))}
  if(S.plan.focus||S.plan.step||S.plan.measure){L.push('','Where to start: '+lbl(S.plan.focus));if(S.plan.step)L.push('  Small step: '+S.plan.step);if(S.plan.measure)L.push('  How we’ll know: '+S.plan.measure)}
  L.push('','Arrows:');graph().E.forEach(e=>L.push(`  ${lbl(e.f)} → ${lbl(e.t)} (${e.w>0?'+':''}${e.w})`));return L.join('\n')}
 /* ---------- folders (live in this tab; download to keep) ---------- */
